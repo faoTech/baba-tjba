@@ -1,0 +1,76 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import { TypeOrmModule } from '@nestjs/typeorm';
+import { Announcement } from './announcements/entities/announcement.entity';
+import { AnnouncementsModule } from './announcements/announcements.module';
+import { AuthModule } from './auth/auth.module';
+import { AwardVote } from './awards/entities/award-vote.entity';
+import { SeasonAward } from './awards/entities/season-award.entity';
+import { VotingSession } from './awards/entities/voting-session.entity';
+import { AwardsModule } from './awards/awards.module';
+import { BaviEdition } from './bavi/entities/bavi-edition.entity';
+import { BaviModule } from './bavi/bavi.module';
+import { MembershipFee } from './finance/entities/membership-fee.entity';
+import { FinanceModule } from './finance/finance.module';
+import { HealthController } from './health/health.controller';
+import { Attendance } from './matches/entities/attendance.entity';
+import { Guest } from './matches/entities/guest.entity';
+import { MatchEvent } from './matches/entities/match-event.entity';
+import { MatchPlayer } from './matches/entities/match-player.entity';
+import { Match } from './matches/entities/match.entity';
+import { PlayerRating } from './matches/entities/player-rating.entity';
+import { Season } from './matches/entities/season.entity';
+import { MatchesModule } from './matches/matches.module';
+import { Notification } from './notifications/entities/notification.entity';
+import { NotificationsModule } from './notifications/notifications.module';
+import { SeedModule } from './seed/seed.module';
+import { PlayerProfile } from './users/entities/player-profile.entity';
+import { User } from './users/entities/user.entity';
+import { UsersModule } from './users/users.module';
+
+@Module({
+  imports: [
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['.env', '../../.env'],
+    }),
+    TypeOrmModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        type: 'postgres',
+        url: config.get<string>('DATABASE_URL'),
+        entities: [
+          User,
+          PlayerProfile,
+          MembershipFee,
+          Season,
+          Match,
+          Guest,
+          Attendance,
+          MatchPlayer,
+          MatchEvent,
+          PlayerRating,
+          BaviEdition,
+          VotingSession,
+          AwardVote,
+          SeasonAward,
+          Announcement,
+          Notification,
+        ],
+        autoLoadEntities: true,
+        synchronize: config.get<string>('TYPEORM_SYNC', 'false') === 'true',
+      }),
+    }),
+    UsersModule,
+    AuthModule,
+    FinanceModule,
+    MatchesModule,
+    BaviModule,
+    AwardsModule,
+    NotificationsModule,
+    AnnouncementsModule,
+    SeedModule,
+  ],
+  controllers: [HealthController],
+})
+export class AppModule {}

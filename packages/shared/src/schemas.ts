@@ -1,0 +1,76 @@
+import { z } from 'zod';
+import { FeeStatus, HeartTeam, PlayerPosition, UserRole } from './enums';
+import { normalizeBrPhone } from './phone';
+
+const phoneSchema = z
+  .string()
+  .min(10, 'Informe o telefone com DDD')
+  .transform((value, ctx) => {
+    try {
+      return normalizeBrPhone(value);
+    } catch (error) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Telefone inválido',
+      });
+      return z.NEVER;
+    }
+  });
+
+const passwordSchema = z
+  .string()
+  .min(4, 'PIN/senha deve ter no mínimo 4 caracteres')
+  .max(72, 'PIN/senha muito longo');
+
+export const loginSchema = z.object({
+  phone: phoneSchema,
+  password: passwordSchema,
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;
+
+export const createUserSchema = z.object({
+  name: z.string().trim().min(2, 'Nome obrigatório').max(120),
+  phone: phoneSchema,
+  password: passwordSchema,
+  role: z.nativeEnum(UserRole),
+});
+
+export type CreateUserInput = z.infer<typeof createUserSchema>;
+
+export const resetPasswordSchema = z.object({
+  password: passwordSchema,
+});
+
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
+
+export const updateUserSchema = z.object({
+  name: z.string().trim().min(2).max(120).optional(),
+  role: z.nativeEnum(UserRole).optional(),
+  active: z.boolean().optional(),
+});
+
+export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+
+export const updatePlayerProfileSchema = z.object({
+  positions: z
+    .array(z.nativeEnum(PlayerPosition))
+    .max(3, 'No máximo 3 posições')
+    .optional(),
+  heartTeam: z.nativeEnum(HeartTeam).nullable().optional(),
+});
+
+export type UpdatePlayerProfileInput = z.infer<typeof updatePlayerProfileSchema>;
+
+export const upsertMembershipFeeSchema = z.object({
+  userId: z.string().uuid(),
+  year: z.number().int().min(2020).max(2100),
+  month: z.number().int().min(1).max(12),
+  status: z.nativeEnum(FeeStatus),
+  notes: z.string().max(255).optional(),
+});
+
+export type UpsertMembershipFeeInput = z.infer<typeof upsertMembershipFeeSchema>;

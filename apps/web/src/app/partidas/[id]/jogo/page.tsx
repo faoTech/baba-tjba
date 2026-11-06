@@ -1,0 +1,343 @@
+"use client";
+
+import { MatchEventType } from "@baba-tjba/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useMemo, useState } from "react";
+import toast from "react-hot-toast";
+import { AppShell } from "@/components/app-shell";
+import { useRequireAuth } from "@/hooks/use-require-auth";
+import {
+  ApiError,
+  apiCreateEvent,
+  apiDeleteEvent,
+  apiFinishMatch,
+  apiGetLineup,
+  apiGetScoreboard,
+  apiListRatings,
+  apiUpsertRating,
+} from "@/lib/api";
+
+export default function JogoPage() {
+  const params = useParams<{ id: string }>();
+  const matchId = params.id;
+  const { ready, accessToken, user } = useRequireAuth();
+  const isDiretoria = user?.role === "DIRETORIA";
+  const queryClient = useQueryClient();
+
+  const [eventType, setEventType] = useState<string>(MatchEventType.GOAL);
+  const [playerId, setPlayerId] = useState("");
+  const [assistId, setAssistId] = useState("");
+  const [minute, setMinute] = useState("");
+  const [ratingPlayer, setRatingPlayer] = useState("");
+  const [ratingValue, setRatingValue] = useState("7");
+
+  const scoreQuery = useQuery({
+    queryKey: ["scoreboard", matchId],
+    enabled: ready && Boolean(accessToken),
+    queryFn: () => apiGetScoreboard(accessToken!, matchId),
+    refetchInterval: 5000,
+  });
+
+  const lineupQuery = useQuery({
+    queryKey: ["lineup", matchId],
+    enabled: ready && Boolean(accessToken),
+    queryFn: () => apiGetLineup(accessToken!, matchId),
+  });
+
+  const ratingsQuery = useQuery({
+    queryKey: ["ratings", matchId],
+    enabled: ready && Boolean(accessToken),
+    queryFn: () => apiListRatings(accessToken!, matchId),
+  });
+
+  const lineupPlayers = useMemo(() => {
+    const state = lineupQuery.data;
+    if (!state) return [];
+    return [...state.blue, ...state.yellow];
+  }, [lineupQuery.data]);
+
+  const invalidate = () => {
+    void queryClient.invalidateQueries({ queryKey: ["scoreboard", matchId] });
+    void queryClient.invalidateQueries({ queryKey: ["ratings", matchId] });
+  };
+
+  const createMutation = useMutation({
+    mutationFn: () =>
+      apiCreateEvent(accessToken!, matchId, {
+        type: eventType,
+        attendanceId: playerId,
+        relatedAttendanceId:
+          eventType === MatchEventType.GOAL && assistId
+            ? assistId
+            : undefined,
+        minute: minute ? Number(minute) : undefined,
+      }),
+    onSuccess: () => {
+      toast.success("Evento registrado");
+      setAssistId("");
+      setMinute("");
+      invalidate();
+    },
+    onError: (e) =>
+      toast.error(e instanceof ApiError ? e.message : "Falha ao registrar"),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (eventId: string) =>
+      apiDeleteEvent(accessToken!, matchId, eventId),
+    onSuccess: () => {
+      toast.success("Evento removido");
+      invalidate();
+    },
+    onError: (e) =>
+      toast.error(e instanceof ApiError ? e.message : "Falha ao remover"),
+  });
+
+  const finishMutation = useMutation({
+    mutationFn: () => apiFinishMatch(accessToken!, matchId),
+    onSuccess: () => {
+      toast.success("Partida finalizada");
+      invalidate();
+    },
+    onError: (e) =>
+      toast.error(e instanceof ApiError ? e.message : "Falha ao finalizar"),
+  });
+
+  const ratingMutation = useMutation({
+    mutationFn: () =>
+      apiUpsertRating(accessToken!, matchId, {
+        attendanceId: ratingPlayer,
+        rating: Number(ratingValue),
+      }),
+    onSuccess: () => {
+      toast.success("Nota salva");
+      invalidate();
+    },
+    onError: (e) =>
+      toast.error(e instanceof ApiError ? e.message : "Falha ao salvar nota"),
+  });
+
+  if (!ready) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center">
+        Carregando…
+      </main>
+    );
+  }
+
+  const board = scoreQuery.data;
+
+  return (
+    <AppShell>
+      <Link
+        href={`/partidas/${matchId}`}
+        className="text-sm font-bold text-[var(--baba-blue)] underline-offset-2 hover:underline"
+      >
+        ← Partida
+      </Link>
+
+      <div className="mt-4 rounded-2xl bg-[var(--baba-blue)] p-6 text-center text-white shadow-lg">
+        <p className="text-xs font-bold uppercase tracking-widest text-[var(--baba-yellow)]">
+          {board?.status ?? "…"} · Placar
+        </p>
+        <div className="mt-3 flex items-center justify-center gap-6 font-[family-name:var(--font-display)] text-5xl font-extrabold">
+          <div>
+            <p className="text-sm font-bold text-white/80">
+              {board?.blueTeamColor ?? "BLUE"}
+            </p>
+            <p>{board?.blueScore ?? 0}</p>
+          </div>
+          <span className="text-3xl text-[var(--baba-yellow)]">×</span>
+          <div>
+            <p className="text-sm font-bold text-white/80">
+              {board?.yellowTeamColor ?? "YELLOW"}
+            </p>
+            <p>{board?.yellowScore ?? 0}</p>
+          </div>
+        </div>
+        <div className="mt-4 flex flex-wrap justify-center gap-2">
+          <Link
+            href={`/partidas/${matchId}/escalacao`}
+            className="rounded-md bg-white/15 px-3 py-2 text-xs font-bold"
+          >
+            Escalação
+          </Link>
+          {isDiretoria && board?.status === "LIVE" && (
+            <button
+              type="button"
+              onClick={() => finishMutation.mutate()}
+              className="rounded-md bg-[var(--baba-yellow)] px-3 py-2 text-xs font-extrabold text-[var(--baba-blue-deep)]"
+            >
+              Finalizar partida
+            </button>
+          )}
+        </div>
+      </div>
+
+      {isDiretoria && (
+        <section className="mt-6 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
+          <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
+            Lançar evento
+          </h2>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2">
+            <select
+              className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
+              value={eventType}
+              onChange={(e) => setEventType(e.target.value)}
+            >
+              <option value={MatchEventType.GOAL}>Gol</option>
+              <option value={MatchEventType.YELLOW_CARD}>Cartão amarelo</option>
+              <option value={MatchEventType.RED_CARD}>Cartão vermelho</option>
+            </select>
+            <input
+              type="number"
+              placeholder="Minuto"
+              className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
+              value={minute}
+              onChange={(e) => setMinute(e.target.value)}
+            />
+            <select
+              className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold sm:col-span-2"
+              value={playerId}
+              onChange={(e) => setPlayerId(e.target.value)}
+            >
+              <option value="">Jogador</option>
+              {lineupPlayers.map((p) => (
+                <option key={p.attendanceId} value={p.attendanceId}>
+                  {p.displayName} ({p.team})
+                </option>
+              ))}
+            </select>
+            {eventType === MatchEventType.GOAL && (
+              <select
+                className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold sm:col-span-2"
+                value={assistId}
+                onChange={(e) => setAssistId(e.target.value)}
+              >
+                <option value="">Assistência (opcional)</option>
+                {lineupPlayers
+                  .filter((p) => p.attendanceId !== playerId)
+                  .map((p) => (
+                    <option key={p.attendanceId} value={p.attendanceId}>
+                      {p.displayName}
+                    </option>
+                  ))}
+              </select>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={!playerId || createMutation.isPending}
+            onClick={() => createMutation.mutate()}
+            className="mt-3 rounded-md bg-[var(--baba-blue)] px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
+          >
+            Registrar
+          </button>
+        </section>
+      )}
+
+      <section className="mt-6">
+        <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
+          Cronologia
+        </h2>
+        <ul className="mt-3 space-y-2">
+          {(board?.events ?? [])
+            .filter((e) => e.type !== MatchEventType.ASSIST)
+            .map((event) => (
+              <li
+                key={event.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold ring-1 ring-[var(--baba-blue)]/15"
+              >
+                <span>
+                  {event.minute != null ? `${event.minute}' ` : ""}
+                  <strong>{event.type}</strong> — {event.playerName}
+                  {event.relatedPlayerName && event.type === "GOAL" && (
+                    <span className="text-xs text-[var(--baba-ink)]/60">
+                      {" "}
+                      (assist. {event.relatedPlayerName})
+                    </span>
+                  )}
+                  <span className="ml-2 text-xs text-[var(--baba-ink)]/60">
+                    {event.team}
+                  </span>
+                </span>
+                {isDiretoria && (
+                  <button
+                    type="button"
+                    className="text-xs font-bold text-red-700"
+                    onClick={() => deleteMutation.mutate(event.id)}
+                  >
+                    Remover
+                  </button>
+                )}
+              </li>
+            ))}
+          {(board?.events.length ?? 0) === 0 && (
+            <li className="text-sm text-[var(--baba-ink)]/70">
+              Nenhum evento ainda.
+            </li>
+          )}
+        </ul>
+      </section>
+
+      <section className="mt-8 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
+        <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
+          Notas do jogo
+        </h2>
+        {isDiretoria && (
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <select
+              className="flex-1 rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
+              value={ratingPlayer}
+              onChange={(e) => setRatingPlayer(e.target.value)}
+            >
+              <option value="">Jogador</option>
+              {lineupPlayers.map((p) => (
+                <option key={p.attendanceId} value={p.attendanceId}>
+                  {p.displayName}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min={1}
+              max={10}
+              step={0.5}
+              className="w-24 rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
+              value={ratingValue}
+              onChange={(e) => setRatingValue(e.target.value)}
+            />
+            <button
+              type="button"
+              disabled={!ratingPlayer}
+              onClick={() => ratingMutation.mutate()}
+              className="rounded-md bg-[var(--baba-yellow)] px-4 py-2 text-sm font-extrabold text-[var(--baba-blue-deep)] disabled:opacity-50"
+            >
+              Salvar nota
+            </button>
+          </div>
+        )}
+        <ul className="mt-4 space-y-1">
+          {(ratingsQuery.data ?? []).map((r) => (
+            <li
+              key={r.id}
+              className="flex justify-between text-sm font-semibold"
+            >
+              <span>{r.playerName}</span>
+              <span className="font-extrabold text-[var(--baba-blue)]">
+                {r.rating.toFixed(1)}
+              </span>
+            </li>
+          ))}
+          {(ratingsQuery.data?.length ?? 0) === 0 && (
+            <li className="text-sm text-[var(--baba-ink)]/70">
+              Sem notas ainda.
+            </li>
+          )}
+        </ul>
+      </section>
+    </AppShell>
+  );
+}

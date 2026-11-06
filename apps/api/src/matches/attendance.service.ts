@@ -1,0 +1,200 @@
+import { UserRole } from '@baba-tjba/shared';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { FinanceService } from '../finance/finance.service';
+import { UsersService } from '../users/users.service';
+import { AddGuestAttendanceDto } from './dto/add-guest-attendance.dto';
+import { Attendance } from './entities/attendance.entity';
+import { Guest } from './entities/guest.entity';
+import { MatchesService } from './matches.service';
+
+export type PublicAttendance = {
+  id: string;
+  matchId: string;
+  arrivalOrder: number;
+  arrivedAt: Date;
+  eligible: boolean;
+  eligibilityReason: string | null;
+  kind: 'MEMBER' | 'GUEST';
+  userId: string | null;
+  userName: string | null;
+  userRole: UserRole | null;
+  guestId: string | null;
+  guestName: string | null;
+  broughtByUserId: string | null;
+  broughtByName: string | null;
+};
+
+@Injectable()
+export class AttendanceService {
+  constructor(
+    @InjectRepository(Attendance)
+    private readonly attendanceRepo: Repository<Attendance>,
+    @InjectRepository(Guest)
+    private readonly guestsRepo: Repository<Guest>,
+    private readonly matchesService: MatchesService,
+    private readonly usersService: UsersService,
+    private readonly financeService: FinanceService,
+  ) {}
+
+  private toPublic(row: Attendance): PublicAttendance {
+    const isGuest = Boolean(row.guestId);
+    return {
+      id: row.id,
+      matchId: row.matchId,
+      arrivalOrder: row.arrivalOrder,
+      arrivedAt: row.arrivedAt,
+      eligible: row.eligible,
+      eligibilityReason: row.eligibilityReason,
+      kind: isGuest ? 'GUEST' : 'MEMBER',
+      userId: row.userId,
+      userName: row.user?.name ?? null,
+      userRole: row.user?.role ?? null,
+      guestId: row.guestId,
+      guestName: row.guest?.name ?? null,
+      broughtByUserId: row.guest?.broughtByUserId ?? null,
+      broughtByName: row.guest?.broughtBy?.name ?? null,
+    };
+  }
+
+  async listByMatch(matchId: string): Promise<PublicAttendance[]> {
+    await this.matchesService.findById(matchId);
+    const rows = await this.attendanceRepo.find({
+      where: { matchId },
+      relations: ['user', 'guest', 'guest.broughtBy'],
+      order: { arrivalOrder: 'ASC' },
+    });
+    return rows.map((r) => this.toPublic(r));
+  }
+
+  /** Ordered pick queue: eligible members first by arrival, then guests. */
+  async pickQueue(matchId: string): Promise<{
+    membersEligible: PublicAttendance[];
+    membersIneligible: PublicAttendance[];
+    guests: PublicAttendance[];
+  }> {
+    const all = await this.listByMatch(matchId);
+    return {
+      membersEligible: all.filter((a) => a.kind === 'MEMBER' && a.eligible),
+      membersIneligible: all.filter((a) => a.kind === 'MEMBER' && !a.eligible),
+      guests: all.filter((a) => a.kind === 'GUEST'),
+    };
+  }
+
+  private async nextOrder(matchId: string): Promise<number> {
+    const result = await this.attendanceRepo
+      .createQueryBuilder('a')
+      .select('MAX(a.arrival_order)', 'max')
+      .where('a.match_id = :matchId', { matchId })
+      .getRawOne<{ max: string | null }>();
+    return Number(result?.max ?? 0) + 1;
+  }
+
+  async addMember(
+    matchId: string,
+    userId: string,
+  ): Promise<PublicAttendance> {
+    await this.matchesService.findById(matchId);
+    const user = await this.usersService.findById(userId);
+
+    const existing = await this.attendanceRepo.findOne({
+      where: { matchId, userId },
+    });
+    if (existing) {
+      throw new ConflictException('Jogador já está na lista de presença');
+    }
+
+    const eligibility = await this.financeService.getEligibility(userId);
+    const order = await this.nextOrder(matchId);
+
+    const row = this.attendanceRepo.create({
+      matchId,
+      userId: user.id,
+      guestId: null,
+      arrivalOrder: order,
+      arrivedAt: new Date(),
+      eligible: eligibility.eligible,
+      eligibilityReason: eligibility.reason,
+    });
+    const saved = await this.attendanceRepo.save(row);
+    const full = await this.attendanceRepo.findOne({
+      where: { id: saved.id },
+      relations: ['user', 'guest', 'guest.broughtBy'],
+    });
+    return this.toPublic(full!);
+  }
+
+  async addGuest(
+    matchId: string,
+    dto: AddGuestAttendanceDto,
+  ): Promise<PublicAttendance> {
+    await this.matchesService.findById(matchId);
+    const broughtBy = await this.usersService.findById(dto.broughtByUserId);
+
+    if (
+      broughtBy.role !== UserRole.ASSOCIADO &&
+      broughtBy.role !== UserRole.DIRETORIA
+    ) {
+      throw new BadRequestException(
+        'Convidado deve ser levado por associado ou diretoria',
+      );
+    }
+
+    const guest = await this.guestsRepo.save(
+      this.guestsRepo.create({
+        name: dto.name.trim(),
+        broughtByUserId: broughtBy.id,
+      }),
+    );
+
+    const order = await this.nextOrder(matchId);
+    const row = this.attendanceRepo.create({
+      matchId,
+      userId: null,
+      guestId: guest.id,
+      arrivalOrder: order,
+      arrivedAt: new Date(),
+      eligible: true,
+      eligibilityReason: 'Convidado (após associados na escolha)',
+    });
+    const saved = await this.attendanceRepo.save(row);
+    const full = await this.attendanceRepo.findOne({
+      where: { id: saved.id },
+      relations: ['user', 'guest', 'guest.broughtBy'],
+    });
+    return this.toPublic(full!);
+  }
+
+  async remove(matchId: string, attendanceId: string): Promise<void> {
+    const row = await this.attendanceRepo.findOne({
+      where: { id: attendanceId, matchId },
+    });
+    if (!row) throw new NotFoundException('Presença não encontrada');
+    await this.attendanceRepo.remove(row);
+  }
+
+  async refreshEligibility(matchId: string): Promise<PublicAttendance[]> {
+    await this.matchesService.findById(matchId);
+    const rows = await this.attendanceRepo.find({
+      where: { matchId },
+      relations: ['user', 'guest', 'guest.broughtBy'],
+    });
+
+    for (const row of rows) {
+      if (row.userId) {
+        const eligibility = await this.financeService.getEligibility(row.userId);
+        row.eligible = eligibility.eligible;
+        row.eligibilityReason = eligibility.reason;
+        await this.attendanceRepo.save(row);
+      }
+    }
+
+    return this.listByMatch(matchId);
+  }
+}

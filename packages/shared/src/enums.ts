@@ -1,0 +1,76 @@
+export enum UserRole {
+  DIRETORIA = 'DIRETORIA',
+  ASSOCIADO = 'ASSOCIADO',
+  SOCIO_TORCEDOR = 'SOCIO_TORCEDOR',
+  GOLEIRO = 'GOLEIRO',
+}
+
+export enum HeartTeam {
+  BAHIA = 'BAHIA',
+  VITORIA = 'VITORIA',
+}
+
+export enum MatchType {
+  REGULAR = 'REGULAR',
+  BAVI = 'BAVI',
+}
+
+export enum MatchStatus {
+  DRAFT = 'DRAFT',
+  ATTENDANCE = 'ATTENDANCE',
+  PICKING = 'PICKING',
+  LIVE = 'LIVE',
+  FINISHED = 'FINISHED',
+  CANCELLED = 'CANCELLED',
+}
+
+export enum TeamColor {
+  BLUE = 'BLUE',
+  YELLOW = 'YELLOW',
+  BAHIA = 'BAHIA',
+  VITORIA = 'VITORIA',
+}
+
+export enum FeeStatus {
+  PAID = 'PAID',
+  PENDING = 'PENDING',
+  OVERDUE = 'OVERDUE',
+}
+
+export enum MatchEventType {
+  GOAL = 'GOAL',
+  ASSIST = 'ASSIST',
+  YELLOW_CARD = 'YELLOW_CARD',
+  RED_CARD = 'RED_CARD',
+}
+
+export enum PlayerPosition {
+  GK = 'GK',
+  CB = 'CB',
+  LB = 'LB',
+  RB = 'RB',
+  CDM = 'CDM',
+  CM = 'CM',
+  CAM = 'CAM',
+  LW = 'LW',
+  RW = 'RW',
+  ST = 'ST',
+}
+
+export enum AwardCategory {
+  BEST_PLAYER = 'BEST_PLAYER',
+  BEST_CAPTAIN = 'BEST_CAPTAIN',
+  TOP_SCORER = 'TOP_SCORER',
+  TOP_ASSIST = 'TOP_ASSIST',
+}
+
+export enum VotingStatus {
+  DRAFT = 'DRAFT',
+  OPEN = 'OPEN',
+  CLOSED = 'CLOSED',
+}
+
+export enum AwardSource {
+  VOTE = 'VOTE',
+  STATS = 'STATS',
+}

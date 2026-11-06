@@ -1,0 +1,697 @@
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+
+export type PublicUser = {
+  id: string;
+  name: string;
+  phone: string;
+  role: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type AuthResponse = {
+  accessToken: string;
+  refreshToken: string;
+  user: PublicUser;
+};
+
+export type PlayerProfile = {
+  id: string;
+  userId: string;
+  positions: string[];
+  heartTeam: "BAHIA" | "VITORIA" | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type PublicFee = {
+  id: string;
+  userId: string;
+  userName?: string;
+  year: number;
+  month: number;
+  status: "PAID" | "PENDING" | "OVERDUE";
+  paidAt: string | null;
+  notes: string | null;
+};
+
+export type EligibilityResult = {
+  userId: string;
+  eligible: boolean;
+  reason: string;
+  year: number;
+  month: number;
+  status: "PAID" | "PENDING" | "OVERDUE" | null;
+  exempt: boolean;
+};
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+async function parseError(res: Response): Promise<string> {
+  try {
+    const body = (await res.json()) as { message?: string | string[] };
+    if (Array.isArray(body.message)) return body.message.join(", ");
+    if (typeof body.message === "string") return body.message;
+  } catch {
+    // ignore
+  }
+  return `Erro HTTP ${res.status}`;
+}
+
+async function request<T>(
+  path: string,
+  options: RequestInit & { token?: string } = {},
+): Promise<T> {
+  const { token, headers, ...rest } = options;
+  const res = await fetch(`${API_URL}${path}`, {
+    ...rest,
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...headers,
+    },
+  });
+
+  if (!res.ok) {
+    throw new ApiError(await parseError(res), res.status);
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  return res.json() as Promise<T>;
+}
+
+export async function apiLogin(
+  phone: string,
+  password: string,
+): Promise<AuthResponse> {
+  return request<AuthResponse>("/auth/login", {
+    method: "POST",
+    body: JSON.stringify({ phone, password }),
+  });
+}
+
+export async function apiMe(accessToken: string): Promise<PublicUser> {
+  return request<PublicUser>("/auth/me", { token: accessToken });
+}
+
+export async function apiRefresh(
+  refreshToken: string,
+): Promise<{ accessToken: string; refreshToken: string }> {
+  return request("/auth/refresh", {
+    method: "POST",
+    body: JSON.stringify({ refreshToken }),
+  });
+}
+
+export async function apiGetMyProfile(
+  token: string,
+): Promise<PlayerProfile> {
+  return request("/users/me/profile", { token });
+}
+
+export async function apiUpdateMyProfile(
+  token: string,
+  body: { positions?: string[]; heartTeam?: string | null },
+): Promise<PlayerProfile> {
+  return request("/users/me/profile", {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiFinanceMe(token: string): Promise<{
+  fees: PublicFee[];
+  eligibility: EligibilityResult;
+}> {
+  return request("/finance/me", { token });
+}
+
+export async function apiListOverdue(
+  token: string,
+  year?: number,
+  month?: number,
+): Promise<PublicFee[]> {
+  const q = new URLSearchParams();
+  if (year) q.set("year", String(year));
+  if (month) q.set("month", String(month));
+  const qs = q.toString();
+  return request(`/finance/overdue${qs ? `?${qs}` : ""}`, { token });
+}
+
+export async function apiListUsers(token: string): Promise<PublicUser[]> {
+  return request("/users", { token });
+}
+
+export async function apiUserDirectory(
+  token: string,
+): Promise<Array<{ id: string; name: string; role: string }>> {
+  return request("/users/directory", { token });
+}
+
+export async function apiUpsertFee(
+  token: string,
+  body: {
+    userId: string;
+    year: number;
+    month: number;
+    status: "PAID" | "PENDING" | "OVERDUE";
+    notes?: string;
+  },
+): Promise<PublicFee> {
+  return request("/finance/fees", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export type PublicMatch = {
+  id: string;
+  seasonId: string;
+  type: string;
+  status: string;
+  startsAt: string;
+  durationMinutes: number;
+  playersPerSide: number;
+  tactic: string;
+  location: string;
+  title: string | null;
+  createdById: string;
+  blueCaptainId: string | null;
+  yellowCaptainId: string | null;
+  blueCaptainName?: string | null;
+  yellowCaptainName?: string | null;
+  blueTeamColor: string;
+  yellowTeamColor: string;
+  notes: string | null;
+};
+
+export type PublicAttendance = {
+  id: string;
+  matchId: string;
+  arrivalOrder: number;
+  arrivedAt: string;
+  eligible: boolean;
+  eligibilityReason: string | null;
+  kind: "MEMBER" | "GUEST";
+  userId: string | null;
+  userName: string | null;
+  userRole: string | null;
+  guestId: string | null;
+  guestName: string | null;
+  broughtByUserId: string | null;
+  broughtByName: string | null;
+};
+
+export async function apiListMatches(token: string): Promise<PublicMatch[]> {
+  return request("/matches", { token });
+}
+
+export async function apiGetMatch(
+  token: string,
+  id: string,
+): Promise<PublicMatch> {
+  return request(`/matches/${id}`, { token });
+}
+
+export async function apiCreateMatch(
+  token: string,
+  body: {
+    startsAt: string;
+    type?: string;
+    durationMinutes?: number;
+    playersPerSide?: number;
+    tactic?: string;
+    location?: string;
+    title?: string;
+    blueCaptainId?: string;
+    yellowCaptainId?: string;
+  },
+): Promise<PublicMatch> {
+  return request("/matches", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiOpenAttendance(
+  token: string,
+  matchId: string,
+): Promise<PublicMatch> {
+  return request(`/matches/${matchId}/open-attendance`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function apiListAttendance(
+  token: string,
+  matchId: string,
+): Promise<PublicAttendance[]> {
+  return request(`/matches/${matchId}/attendance`, { token });
+}
+
+export async function apiAddMemberAttendance(
+  token: string,
+  matchId: string,
+  userId: string,
+): Promise<PublicAttendance> {
+  return request(`/matches/${matchId}/attendance/members`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ userId }),
+  });
+}
+
+export async function apiAddGuestAttendance(
+  token: string,
+  matchId: string,
+  body: { name: string; broughtByUserId: string },
+): Promise<PublicAttendance> {
+  return request(`/matches/${matchId}/attendance/guests`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiRefreshAttendanceEligibility(
+  token: string,
+  matchId: string,
+): Promise<PublicAttendance[]> {
+  return request(`/matches/${matchId}/attendance/refresh-eligibility`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function apiRemoveAttendance(
+  token: string,
+  matchId: string,
+  attendanceId: string,
+): Promise<{ ok: true }> {
+  return request(`/matches/${matchId}/attendance/${attendanceId}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export type PublicMatchPlayer = {
+  id: string;
+  matchId: string;
+  attendanceId: string;
+  team: string;
+  isStarter: boolean;
+  slot: string | null;
+  pickOrder: number;
+  displayName: string;
+  kind: "MEMBER" | "GUEST";
+};
+
+export type LineupState = {
+  matchId: string;
+  status: string;
+  tactic: string;
+  playersPerSide: number;
+  blueTeamColor: string;
+  yellowTeamColor: string;
+  blueCaptainId: string | null;
+  yellowCaptainId: string | null;
+  currentTurn: string;
+  available: PublicAttendance[];
+  blue: PublicMatchPlayer[];
+  yellow: PublicMatchPlayer[];
+  slots: string[];
+};
+
+export async function apiGetLineup(
+  token: string,
+  matchId: string,
+): Promise<LineupState> {
+  return request(`/matches/${matchId}/lineup`, { token });
+}
+
+export async function apiStartLineup(
+  token: string,
+  matchId: string,
+): Promise<LineupState> {
+  return request(`/matches/${matchId}/lineup/start`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function apiGoLive(
+  token: string,
+  matchId: string,
+): Promise<PublicMatch> {
+  return request(`/matches/${matchId}/go-live`, {
+    method: "POST",
+    token,
+  });
+}
+
+export type PublicMatchEvent = {
+  id: string;
+  matchId: string;
+  type: string;
+  attendanceId: string;
+  playerName: string;
+  relatedAttendanceId: string | null;
+  relatedPlayerName: string | null;
+  team: string;
+  minute: number | null;
+  createdAt: string;
+};
+
+export type MatchScoreboard = {
+  matchId: string;
+  status: string;
+  blueTeamColor: string;
+  yellowTeamColor: string;
+  blueScore: number;
+  yellowScore: number;
+  events: PublicMatchEvent[];
+};
+
+export type PublicRating = {
+  id: string;
+  matchId: string;
+  attendanceId: string;
+  playerName: string;
+  rating: number;
+  kind: "MEMBER" | "GUEST";
+  userId: string | null;
+};
+
+export type RankingRow = {
+  key: string;
+  userId: string | null;
+  name: string;
+  isGuest: boolean;
+  value: number;
+  matches?: number;
+};
+
+export type RankingsOverview = {
+  year: number;
+  goals: RankingRow[];
+  assists: RankingRow[];
+  ratings: RankingRow[];
+};
+
+export async function apiGetScoreboard(
+  token: string,
+  matchId: string,
+): Promise<MatchScoreboard> {
+  return request(`/matches/${matchId}/scoreboard`, { token });
+}
+
+export async function apiCreateEvent(
+  token: string,
+  matchId: string,
+  body: {
+    type: string;
+    attendanceId: string;
+    relatedAttendanceId?: string;
+    minute?: number;
+  },
+): Promise<PublicMatchEvent> {
+  return request(`/matches/${matchId}/events`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiDeleteEvent(
+  token: string,
+  matchId: string,
+  eventId: string,
+): Promise<{ ok: true }> {
+  return request(`/matches/${matchId}/events/${eventId}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export async function apiFinishMatch(
+  token: string,
+  matchId: string,
+): Promise<MatchScoreboard> {
+  return request(`/matches/${matchId}/finish`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function apiListRatings(
+  token: string,
+  matchId: string,
+): Promise<PublicRating[]> {
+  return request(`/matches/${matchId}/ratings`, { token });
+}
+
+export async function apiUpsertRating(
+  token: string,
+  matchId: string,
+  body: { attendanceId: string; rating: number },
+): Promise<PublicRating> {
+  return request(`/matches/${matchId}/ratings`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiGetRankings(
+  token: string,
+  year?: number,
+): Promise<RankingsOverview> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/rankings${qs}`, { token });
+}
+
+export async function apiGetLineupPlayers(
+  token: string,
+  matchId: string,
+): Promise<LineupState> {
+  return request(`/matches/${matchId}/lineup`, { token });
+}
+
+export type BaviStandings = {
+  year: number;
+  bahiaWins: number;
+  vitoriaWins: number;
+  bahiaGoals: number;
+  vitoriaGoals: number;
+  leader: "BAHIA" | "VITORIA" | null;
+  editions: Array<{
+    id: string;
+    matchId: string;
+    bahiaScore: number;
+    vitoriaScore: number;
+    winner: "BAHIA" | "VITORIA" | null;
+    editionNumber: number;
+    matchTitle: string | null;
+    startsAt: string | null;
+    matchStatus: string | null;
+  }>;
+};
+
+export type AwardsSession = {
+  year: number;
+  session: {
+    id: string;
+    status: string;
+    title: string;
+    seasonId: string;
+  };
+  voteCategories: string[];
+  awards: Array<{
+    id: string;
+    category: string;
+    userId: string;
+    userName: string;
+    source: string;
+    votesCount: number;
+    statsValue: number | null;
+  }>;
+};
+
+export async function apiBaviStandings(
+  token: string,
+  year?: number,
+): Promise<BaviStandings> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/bavi/standings${qs}`, { token });
+}
+
+export async function apiBaviSync(
+  token: string,
+  matchId: string,
+): Promise<unknown> {
+  return request(`/bavi/sync/${matchId}`, { method: "POST", token });
+}
+
+export async function apiAwardsSession(
+  token: string,
+  year?: number,
+): Promise<AwardsSession> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/awards${qs}`, { token });
+}
+
+export async function apiAwardsOpen(
+  token: string,
+  year?: number,
+): Promise<unknown> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/awards/open${qs}`, { method: "POST", token });
+}
+
+export async function apiAwardsClose(
+  token: string,
+  year?: number,
+): Promise<unknown> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/awards/close${qs}`, { method: "POST", token });
+}
+
+export async function apiAwardsPublish(
+  token: string,
+  year?: number,
+): Promise<AwardsSession> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/awards/publish${qs}`, { method: "POST", token });
+}
+
+export async function apiCastVote(
+  token: string,
+  body: { category: string; nomineeUserId: string },
+  year?: number,
+): Promise<{ ok: true }> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/awards/vote${qs}`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiMyVotes(
+  token: string,
+  year?: number,
+): Promise<
+  Array<{ category: string; nomineeUserId: string; nomineeName: string }>
+> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/awards/my-votes${qs}`, { token });
+}
+
+export type Announcement = {
+  id: string;
+  title: string;
+  body: string;
+  authorName: string;
+  publishedAt: string | null;
+  createdAt: string;
+};
+
+export type AppNotification = {
+  id: string;
+  title: string;
+  body: string;
+  linkPath: string | null;
+  readAt: string | null;
+  createdAt: string;
+};
+
+export type MatchSharePayload = {
+  matchId: string;
+  title: string;
+  startsAt: string;
+  location: string;
+  durationMinutes: number;
+  playersPerSide: number;
+  tactic: string;
+  type: string;
+  status: string;
+  blueCaptainName: string | null;
+  yellowCaptainName: string | null;
+  blueTeamColor: string;
+  yellowTeamColor: string;
+  slogan: string;
+  whatsappText: string;
+  appLink: string;
+};
+
+export async function apiListAnnouncements(
+  token: string,
+): Promise<Announcement[]> {
+  return request("/announcements", { token });
+}
+
+export async function apiCreateAnnouncement(
+  token: string,
+  body: { title: string; body: string; publish?: boolean },
+): Promise<Announcement> {
+  return request("/announcements", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiDeleteAnnouncement(
+  token: string,
+  id: string,
+): Promise<{ ok: true }> {
+  return request(`/announcements/${id}`, { method: "DELETE", token });
+}
+
+export async function apiListNotifications(
+  token: string,
+): Promise<AppNotification[]> {
+  return request("/notifications", { token });
+}
+
+export async function apiUnreadCount(
+  token: string,
+): Promise<{ count: number }> {
+  return request("/notifications/unread-count", { token });
+}
+
+export async function apiMarkNotificationRead(
+  token: string,
+  id: string,
+): Promise<{ ok: true }> {
+  return request(`/notifications/${id}/read`, { method: "POST", token });
+}
+
+export async function apiMarkAllNotificationsRead(
+  token: string,
+): Promise<{ ok: true }> {
+  return request("/notifications/read-all", { method: "POST", token });
+}
+
+export async function apiSharePayload(
+  token: string,
+  matchId: string,
+): Promise<MatchSharePayload> {
+  return request(`/matches/${matchId}/share-payload`, { token });
+}

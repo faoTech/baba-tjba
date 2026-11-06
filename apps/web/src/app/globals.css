@@ -1,0 +1,41 @@
+@import "tailwindcss";
+
+:root {
+  --baba-blue: #003399;
+  --baba-blue-deep: #001f66;
+  --baba-blue-stripe: #0044cc;
+  --baba-yellow: #ffd700;
+  --baba-yellow-soft: #ffe566;
+  --baba-sand: #f7f3e8;
+  --baba-ink: #0b1a3a;
+  --background: var(--baba-sand);
+  --foreground: var(--baba-ink);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-baba-blue: var(--baba-blue);
+  --color-baba-blue-deep: var(--baba-blue-deep);
+  --color-baba-yellow: var(--baba-yellow);
+  --color-baba-sand: var(--baba-sand);
+  --color-baba-ink: var(--baba-ink);
+  --font-sans: var(--font-body);
+  --font-display: var(--font-display);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-body), system-ui, sans-serif;
+  min-height: 100dvh;
+}
+
+.jersey-stripes {
+  background-color: var(--baba-blue);
+  background-image: repeating-linear-gradient(
+    180deg,
+    var(--baba-blue) 0 18px,
+    var(--baba-blue-stripe) 18px 36px
+  );
+}

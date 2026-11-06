@@ -1,0 +1,135 @@
+# Baba TJBA
+
+Aplicação de gerenciamento do **Baba Amigos do TJBA** — futebol de areia (10 de linha) aos sábados na Praia de Piatã, Salvador-BA.
+
+Produto de escopo fechado (não whitelabel): presença, escalação azul/amarelo, partidas, financeiro, stats, BaVi, premiações, comunicados, notificações in-app e banner para WhatsApp.
+
+![Logo Baba TJBA](./docs/assets/logo-baba-tjba.png)
+
+## Documentação
+
+| Documento | Público |
+|-----------|---------|
+| [Apresentação para diretoria/associados](./docs/apresentacao/baba-tjba-apresentacao-diretoria.md) | Não técnico |
+| [Spec de design](./docs/superpowers/specs/2026-10-25-baba-tjba-design.md) | Técnico |
+| [Plano Fase 1 — Scaffold](./docs/superpowers/plans/2026-10-25-fase1-scaffold-monorepo.md) | Técnico |
+| [Índice docs](./docs/README.md) | Todos |
+
+## Status do projeto
+
+**Fase atual:** Fase 8 — Comunicados, notificações in-app e Banner WhatsApp.  
+**Status:** Escopo principal do MVP documentado concluído. Próximos passos: polish, testes E2E e deploy.
+
+## Stack
+
+| Camada | Tecnologia |
+|--------|------------|
+| Monorepo | npm workspaces + Turborepo |
+| Front | Next.js 15 (App Router), Tailwind |
+| Back | NestJS 11, TypeORM, JWT, Swagger |
+| Shared | `@baba-tjba/shared` (enums/roles) |
+| DB | PostgreSQL 16 (Docker) |
+| Infra | Docker Compose |
+
+## Estrutura
+
+```
+tjba/
+├── apps/
+│   ├── web/       # Next.js — http://localhost:3000
+│   └── api/       # NestJS — http://localhost:3001
+├── packages/
+│   └── shared/    # Tipos e enums compartilhados
+├── docs/
+├── docker-compose.yml
+├── package.json
+└── turbo.json
+```
+
+## Pré-requisitos (WSL / Ubuntu)
+
+- Node.js 20+ (`node -v`)
+- npm 10+ (`npm -v`)
+- Docker Engine + Compose, com seu usuário no grupo `docker`:
+
+```bash
+sudo usermod -aG docker $USER
+# feche e reabra o terminal WSL depois
+docker ps
+```
+
+## Como rodar
+
+```bash
+cd ~/projects/faotech/tjba   # ou o path do repo
+
+# 1) Variáveis de ambiente
+cp .env.example .env
+
+# 2) Banco
+docker compose up -d
+
+# 3) Dependências (já feito se clonou com node_modules)
+npm install
+
+# 4) Build do shared (necessário antes da API na primeira vez)
+npm run build:shared
+
+# 5) Dev (API + Web)
+npm run dev
+# ou separados:
+# npm run dev:api
+# npm run dev:web
+```
+
+| Serviço | URL |
+|---------|-----|
+| Web | http://localhost:3000 |
+| Login | http://localhost:3000/login |
+| Perfil | http://localhost:3000/perfil |
+| Financeiro | http://localhost:3000/financeiro |
+| Partidas | http://localhost:3000/partidas |
+| API Health | http://localhost:3001/health |
+| Swagger | http://localhost:3001/api/docs |
+
+### Seed DIRETORIA (dev)
+
+Após a primeira subida da API com Postgres:
+
+| Campo | Valor padrão |
+|-------|----------------|
+| Telefone | `71999990000` |
+| PIN | `1234` |
+
+Definidos em `.env` (`SEED_DIRETORIA_*`). Troque em produção.
+
+### Auth API
+
+```bash
+# Login
+curl -s -X POST http://localhost:3001/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"phone":"71999990000","password":"1234"}'
+
+# Me (substitua TOKEN)
+curl -s http://localhost:3001/auth/me -H "Authorization: Bearer TOKEN"
+```
+
+## Papéis
+
+- **DIRETORIA** — organiza partidas, financeiro, presença, banners, comunicados
+- **ASSOCIADO** — joga, stats, mensalidade
+- **SOCIO_TORCEDOR** — acompanha
+- **GOLEIRO** — joga; isento de mensalidade
+- **Convidado** — sem login; só na lista de presença (com “levado por”)
+
+## Decisões principais
+
+- Auth: telefone + senha/PIN (sem SMS) — Fase 2
+- Bate de times: WebSocket — fases seguintes
+- Banner: PNG + texto com link
+- UI: identidade azul/amarelo, alto contraste para uso na praia
+
+## Licença / uso
+
+Uso interno do Baba Amigos do TJBA.

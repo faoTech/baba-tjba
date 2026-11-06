@@ -1,0 +1,131 @@
+import { UserRole } from '@baba-tjba/shared';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  UseGuards,
+} from '@nestjs/common';
+import {
+  ApiBearerAuth,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiTags,
+} from '@nestjs/swagger';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { CreateUserDto } from './dto/create-user.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto';
+import { UpdateUserDto } from './dto/update-user.dto';
+import { User } from './entities/user.entity';
+import { PlayerProfilesService } from './player-profiles.service';
+import type { PublicPlayerProfile } from './player-profiles.service';
+import { UsersService } from './users.service';
+import type { PublicUser } from './users.service';
+
+@ApiTags('users')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller('users')
+export class UsersController {
+  constructor(
+    private readonly usersService: UsersService,
+    private readonly profilesService: PlayerProfilesService,
+  ) {}
+
+  @Get()
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Lista de usuários' })
+  list(): Promise<PublicUser[]> {
+    return this.usersService.list();
+  }
+
+  @Get('directory')
+  @ApiOkResponse({
+    description: 'Lista resumida para votos/escalação (autenticados)',
+  })
+  async directory(): Promise<
+    Array<{ id: string; name: string; role: UserRole }>
+  > {
+    const users = await this.usersService.list();
+    return users
+      .filter((u) => u.active)
+      .map((u) => ({ id: u.id, name: u.name, role: u.role }));
+  }
+
+  @Get('me')
+  @ApiOkResponse({ description: 'Usuário autenticado' })
+  me(@CurrentUser() user: User): PublicUser {
+    return this.usersService.toPublic(user);
+  }
+
+  @Get('me/profile')
+  @ApiOkResponse({ description: 'Perfil de jogador do usuário autenticado' })
+  myProfile(@CurrentUser() user: User): Promise<PublicPlayerProfile> {
+    return this.profilesService.getByUserId(user.id);
+  }
+
+  @Patch('me/profile')
+  @ApiOkResponse({ description: 'Atualiza próprio perfil de jogador' })
+  updateMyProfile(
+    @CurrentUser() user: User,
+    @Body() dto: UpdatePlayerProfileDto,
+  ): Promise<PublicPlayerProfile> {
+    return this.profilesService.update(user.id, dto);
+  }
+
+  @Get(':id/profile')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Perfil de jogador por id' })
+  async getProfile(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PublicPlayerProfile> {
+    await this.usersService.findById(id);
+    return this.profilesService.getByUserId(id);
+  }
+
+  @Patch(':id/profile')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Atualiza perfil de jogador (DIRETORIA)' })
+  async updateProfile(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdatePlayerProfileDto,
+  ): Promise<PublicPlayerProfile> {
+    await this.usersService.findById(id);
+    return this.profilesService.update(id, dto);
+  }
+
+  @Post()
+  @Roles(UserRole.DIRETORIA)
+  @ApiCreatedResponse({ description: 'Usuário criado' })
+  create(@Body() dto: CreateUserDto): Promise<PublicUser> {
+    return this.usersService.create(dto);
+  }
+
+  @Patch(':id')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Usuário atualizado' })
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateUserDto,
+  ): Promise<PublicUser> {
+    return this.usersService.update(id, dto);
+  }
+
+  @Post(':id/reset-password')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'PIN/senha redefinido' })
+  async resetPassword(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: ResetPasswordDto,
+  ): Promise<{ ok: true }> {
+    await this.usersService.resetPassword(id, dto);
+    return { ok: true };
+  }
+}

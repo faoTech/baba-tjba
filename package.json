@@ -1,0 +1,24 @@
+{
+  "name": "baba-tjba",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "lint": "turbo run lint",
+    "dev:api": "npm run dev -w @baba-tjba/api",
+    "dev:web": "npm run dev -w @baba-tjba/web",
+    "build:shared": "npm run build -w @baba-tjba/shared"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.10",
+    "typescript": "^5.9.3"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "packageManager": "npm@11.19.1"
+}
