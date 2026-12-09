@@ -16,7 +16,7 @@ export class AnnouncementsService {
   async listPublished() {
     const rows = await this.announcementsRepo.find({
       where: {},
-      relations: ['author'],
+      relations: { author: true },
       order: { publishedAt: 'DESC', createdAt: 'DESC' },
     });
     return rows

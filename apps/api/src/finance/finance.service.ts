@@ -101,7 +101,7 @@ export class FinanceService {
   async listByCompetence(year: number, month: number): Promise<PublicFee[]> {
     const fees = await this.feesRepo.find({
       where: { year, month },
-      relations: ['user'],
+      relations: { user: true },
       order: { status: 'ASC' },
     });
     return fees.map((f) => this.toPublic(f, f.user?.name));

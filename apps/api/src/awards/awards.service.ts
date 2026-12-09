@@ -61,7 +61,7 @@ export class AwardsService {
     const session = await this.getOrCreateSession(y);
     const awards = await this.awardsRepo.find({
       where: { seasonId: session.seasonId },
-      relations: ['user'],
+      relations: { user: true },
     });
     return {
       year: y,
@@ -146,7 +146,7 @@ export class AwardsService {
     const session = await this.getOrCreateSession(year);
     const votes = await this.votesRepo.find({
       where: { sessionId: session.id, voterId },
-      relations: ['nominee'],
+      relations: { nominee: true },
     });
     return votes.map((v) => ({
       category: v.category,

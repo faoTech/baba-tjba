@@ -11,15 +11,16 @@
   "dependencies": {
     "@baba-tjba/shared": "^0.0.1",
     "@hookform/resolvers": "^3.10.0",
+    "@nestjs/cli": "12.0.15",
     "@tanstack/react-query": "^5.104.5",
     "html-to-image": "^1.11.13",
-    "next": "^15.5.28",
+    "next": "^16.5.1",
     "react": "19.1.0",
     "react-dom": "19.1.0",
     "react-hook-form": "^7.91.0",
     "react-hot-toast": "^2.6.1",
-    "socket.io-client": "^4.8.4",
-    "zod": "^3.25.76",
+    "socket.io-client": "^4.2.0",
+    "zod": "^4.6.7",
     "zustand": "^5.0.16"
   },
   "devDependencies": {

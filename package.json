@@ -20,5 +20,8 @@
   "engines": {
     "node": ">=20"
   },
+  "overrides": {
+    "typeorm": "0.3.31"
+  },
   "packageManager": "npm@11.19.1"
 }

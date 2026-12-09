@@ -38,7 +38,7 @@ export class RankingsService {
         { seasonId: season.id, status: MatchStatus.FINISHED },
         { seasonId: season.id, status: MatchStatus.LIVE },
       ],
-      select: ['id'],
+      select: { id: true },
     });
     return matches.map((m) => m.id);
   }

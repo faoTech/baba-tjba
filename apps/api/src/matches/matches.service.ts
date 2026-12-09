@@ -75,7 +75,7 @@ export class MatchesService {
   async findById(id: string): Promise<Match> {
     const match = await this.matchesRepo.findOne({
       where: { id },
-      relations: ['blueCaptain', 'yellowCaptain', 'createdBy'],
+      relations: { blueCaptain: true, yellowCaptain: true, createdBy: true },
     });
     if (!match) throw new NotFoundException('Partida não encontrada');
     return match;
@@ -83,7 +83,7 @@ export class MatchesService {
 
   async list(): Promise<PublicMatch[]> {
     const matches = await this.matchesRepo.find({
-      relations: ['blueCaptain', 'yellowCaptain'],
+      relations: { blueCaptain: true, yellowCaptain: true },
       order: { startsAt: 'DESC' },
     });
     return matches.map((m) => this.toPublic(m));

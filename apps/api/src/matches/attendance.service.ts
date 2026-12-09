@@ -67,7 +67,7 @@ export class AttendanceService {
     await this.matchesService.findById(matchId);
     const rows = await this.attendanceRepo.find({
       where: { matchId },
-      relations: ['user', 'guest', 'guest.broughtBy'],
+      relations: { user: true, guest: { broughtBy: true } },
       order: { arrivalOrder: 'ASC' },
     });
     return rows.map((r) => this.toPublic(r));
@@ -125,7 +125,7 @@ export class AttendanceService {
     const saved = await this.attendanceRepo.save(row);
     const full = await this.attendanceRepo.findOne({
       where: { id: saved.id },
-      relations: ['user', 'guest', 'guest.broughtBy'],
+      relations: { user: true, guest: { broughtBy: true } },
     });
     return this.toPublic(full!);
   }
@@ -166,7 +166,7 @@ export class AttendanceService {
     const saved = await this.attendanceRepo.save(row);
     const full = await this.attendanceRepo.findOne({
       where: { id: saved.id },
-      relations: ['user', 'guest', 'guest.broughtBy'],
+      relations: { user: true, guest: { broughtBy: true } },
     });
     return this.toPublic(full!);
   }
@@ -183,7 +183,7 @@ export class AttendanceService {
     await this.matchesService.findById(matchId);
     const rows = await this.attendanceRepo.find({
       where: { matchId },
-      relations: ['user', 'guest', 'guest.broughtBy'],
+      relations: { user: true, guest: { broughtBy: true } },
     });
 
     for (const row of rows) {

@@ -73,7 +73,7 @@ export class BaviService {
     const season = await this.seasonsService.ensureYear(year);
     const editions = await this.editionsRepo.find({
       where: { seasonId: season.id },
-      relations: ['match'],
+      relations: { match: true },
       order: { editionNumber: 'ASC' },
     });
     return editions.map((e) => this.toPublic(e));
@@ -143,7 +143,7 @@ export class BaviService {
 
     let edition = await this.editionsRepo.findOne({
       where: { matchId },
-      relations: ['match'],
+      relations: { match: true },
     });
 
     if (!edition) {
@@ -170,7 +170,7 @@ export class BaviService {
     const saved = await this.editionsRepo.save(edition);
     const full = await this.editionsRepo.findOne({
       where: { id: saved.id },
-      relations: ['match'],
+      relations: { match: true },
     });
     return this.toPublic(full!);
   }
