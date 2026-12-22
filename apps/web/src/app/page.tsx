@@ -1,20 +1,29 @@
 "use client";
 
+import { UserRole } from "@baba-tjba/shared";
+import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import { FeatureCard } from "@/components/feature-card";
+import { LoadingScreen } from "@/components/loading-screen";
+import { PageHeader } from "@/components/page-header";
+import { buttonVariants } from "@/components/ui/button";
 import { useRequireAuth } from "@/hooks/use-require-auth";
+import { cn } from "@/lib/utils";
+import { apiTidesNow } from "@/lib/api";
 
 export default function Home() {
-  const { ready, user } = useRequireAuth();
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+  const { ready, user, accessToken } = useRequireAuth();
+  const isDiretoria = user?.role === UserRole.DIRETORIA;
+  const tidesQuery = useQuery({
+    queryKey: ["tides-now"],
+    enabled: ready && Boolean(accessToken),
+    queryFn: () => apiTidesNow(accessToken!),
+  });
 
   if (!ready || !user) {
-    return (
-      <main className="jersey-stripes flex min-h-dvh items-center justify-center text-white">
-        <p className="font-semibold">Carregando…</p>
-      </main>
-    );
+    return <LoadingScreen />;
   }
 
   return (
@@ -28,49 +37,64 @@ export default function Home() {
           priority
           className="mb-4 h-auto w-36 drop-shadow-md"
         />
-        <p className="font-[family-name:var(--font-display)] text-xs font-semibold uppercase tracking-[0.2em] text-[var(--baba-blue)]">
+        <PageHeader
+          className="w-full max-w-md flex-col items-center text-center"
+          title={`Olá, ${user.name}`}
+          description="Futebol é amizade. Marés, presença e times azul/amarelo em Piatã."
+        />
+        <p className="mt-1 font-[family-name:var(--font-display)] text-xs font-semibold uppercase tracking-[0.2em] text-baba-blue">
           Desde 1991 · Praia de Piatã
         </p>
-        <h1 className="mt-2 font-[family-name:var(--font-display)] text-4xl font-extrabold text-[var(--baba-blue)]">
-          Olá, {user.name}
-        </h1>
-        <p className="mt-2 max-w-md text-sm font-medium text-[var(--baba-ink)]/80">
-          Futebol é amizade. Gerencie perfil, mensalidade e, em breve, presença
-          e times azul/amarelo.
-        </p>
+
+        {tidesQuery.data && (
+          <FeatureCard
+            className="mt-6 w-full max-w-md text-left"
+            href="/mares"
+            title="Maré agora em Piatã"
+            description={tidesQuery.data.trendLabel}
+          >
+            {tidesQuery.data.nextEvent && (
+              <p className="px-6 pb-4 text-xs font-semibold text-muted-foreground">
+                Próxima{" "}
+                {tidesQuery.data.nextEvent.kind === "HIGH" ? "alta" : "baixa"} às{" "}
+                {tidesQuery.data.nextEvent.time} ·{" "}
+                {tidesQuery.data.nextEvent.level.toFixed(2)} m
+              </p>
+            )}
+          </FeatureCard>
+        )}
 
         <div className="mt-8 grid w-full max-w-md gap-3 sm:grid-cols-2">
           <Link
             href="/partidas"
-            className="rounded-md bg-[var(--baba-blue)] px-4 py-3 text-center text-sm font-extrabold text-white sm:col-span-2"
+            className={cn(
+              buttonVariants({ size: "lg" }),
+              "min-h-11 justify-center font-extrabold sm:col-span-2",
+            )}
           >
             Partidas e presença
           </Link>
           <Link
-            href="/perfil"
-            className="rounded-md bg-[var(--baba-yellow)] px-4 py-3 text-center text-sm font-extrabold text-[var(--baba-blue-deep)]"
+            href="/mares"
+            className={cn(
+              buttonVariants({ variant: "secondary", size: "lg" }),
+              "min-h-11 justify-center font-extrabold sm:col-span-2",
+            )}
           >
-            Meu perfil
+            Tábua das marés
           </Link>
-          <Link
-            href="/financeiro"
-            className="rounded-md border-2 border-[var(--baba-blue)] px-4 py-3 text-center text-sm font-extrabold text-[var(--baba-blue)]"
-          >
-            Financeiro
-          </Link>
-          <a
-            href={`${apiUrl}/api/docs`}
-            target="_blank"
-            rel="noreferrer"
-            className="rounded-md border-2 border-[var(--baba-blue)]/40 px-4 py-3 text-center text-sm font-extrabold text-[var(--baba-blue)] sm:col-span-2"
-          >
-            API Docs (Swagger)
-          </a>
+          {isDiretoria && (
+            <Link
+              href="/financeiro"
+              className={cn(
+                buttonVariants({ variant: "outline", size: "lg" }),
+                "min-h-11 justify-center border-baba-blue font-extrabold text-baba-blue sm:col-span-2",
+              )}
+            >
+              Financeiro
+            </Link>
+          )}
         </div>
-
-        <p className="mt-10 text-xs font-medium uppercase tracking-widest text-[var(--baba-ink)]/50">
-          Fase 8 · Comunicados + Banner
-        </p>
       </div>
     </AppShell>
   );

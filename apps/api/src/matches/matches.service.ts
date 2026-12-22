@@ -36,6 +36,8 @@ export type PublicMatch = {
   blueTeamColor: TeamColor;
   yellowTeamColor: TeamColor;
   notes: string | null;
+  firstPickTeam: TeamColor | null;
+  coinTossDone: boolean;
   attendanceCount?: number;
 };
 
@@ -68,6 +70,8 @@ export class MatchesService {
       blueTeamColor: match.blueTeamColor,
       yellowTeamColor: match.yellowTeamColor,
       notes: match.notes,
+      firstPickTeam: match.firstPickTeam,
+      coinTossDone: Boolean(match.firstPickTeam && match.coinTossAt),
       attendanceCount,
     };
   }
@@ -106,6 +110,15 @@ export class MatchesService {
     if (dto.blueCaptainId) await this.usersService.findById(dto.blueCaptainId);
     if (dto.yellowCaptainId) {
       await this.usersService.findById(dto.yellowCaptainId);
+    }
+    if (
+      dto.blueCaptainId &&
+      dto.yellowCaptainId &&
+      dto.blueCaptainId === dto.yellowCaptainId
+    ) {
+      throw new BadRequestException(
+        'O mesmo jogador não pode ser capitão dos dois times',
+      );
     }
 
     const match = this.matchesRepo.create({
@@ -175,6 +188,16 @@ export class MatchesService {
         await this.usersService.findById(dto.yellowCaptainId);
       }
       match.yellowCaptainId = dto.yellowCaptainId;
+    }
+
+    if (
+      match.blueCaptainId &&
+      match.yellowCaptainId &&
+      match.blueCaptainId === match.yellowCaptainId
+    ) {
+      throw new BadRequestException(
+        'O mesmo jogador não pode ser capitão dos dois times',
+      );
     }
 
     await this.matchesRepo.save(match);

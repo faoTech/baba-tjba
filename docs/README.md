@@ -27,5 +27,5 @@
 
 ## Status
 
-Documentação + Fases 1–8 concluídas (MVP completo: até comunicados e banner). Ver [README do repositório](../README.md).
+Documentação + Fases 1–8 concluídas (MVP completo: até comunicados e banner), com tábua das marés de Piatã/Salvador. Ver [README do repositório](../README.md).
 

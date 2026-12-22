@@ -158,6 +158,33 @@ export class LineupGateway implements OnGatewayConnection {
     }
   }
 
+  @SubscribeMessage('set_team_tactic')
+  async setTeamTactic(
+    @ConnectedSocket() client: AuthedSocket,
+    @MessageBody() body: { matchId: string; team: TeamColor; tactic: string },
+  ) {
+    try {
+      const user = this.requireUser(client);
+      const state = await this.lineupService.confirmTeamTactic(
+        body.matchId,
+        body.team,
+        body.tactic,
+        user,
+      );
+      this.server.to(this.room(body.matchId)).emit('lineup_state', state);
+      this.server.to(this.room(body.matchId)).emit('tactic_changed', {
+        team: body.team,
+        tactic: body.tactic,
+      });
+      return { event: 'lineup_state', data: state };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Falha ao alterar tática';
+      client.emit('error', { message });
+      return { event: 'error', data: { message } };
+    }
+  }
+
   @SubscribeMessage('set_tactic')
   async setTactic(
     @ConnectedSocket() client: AuthedSocket,

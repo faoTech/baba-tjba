@@ -2,7 +2,16 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
+import { BellIcon } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   apiListNotifications,
   apiMarkAllNotificationsRead,
@@ -13,7 +22,6 @@ import { useAuthStore } from "@/stores/auth-store";
 
 export function NotificationBell() {
   const accessToken = useAuthStore((s) => s.accessToken);
-  const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
 
   const countQuery = useQuery({
@@ -25,7 +33,7 @@ export function NotificationBell() {
 
   const listQuery = useQuery({
     queryKey: ["notifications"],
-    enabled: Boolean(accessToken) && open,
+    enabled: Boolean(accessToken),
     queryFn: () => apiListNotifications(accessToken!),
   });
 
@@ -46,80 +54,87 @@ export function NotificationBell() {
   });
 
   const count = countQuery.data?.count ?? 0;
+  const items = listQuery.data ?? [];
 
   return (
-    <div className="relative">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="relative rounded-md bg-white/15 px-3 py-2 text-sm font-bold text-white hover:bg-white/25"
-        aria-label="Notificações"
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="relative min-h-11 min-w-11 bg-white/15 text-white hover:bg-white/25 hover:text-white"
+            aria-label="Notificações"
+          />
+        }
       >
-        Sino
+        <BellIcon className="size-5" />
         {count > 0 && (
-          <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--baba-yellow)] px-1 text-[10px] font-extrabold text-[var(--baba-blue-deep)]">
+          <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-baba-yellow px-1 text-[10px] font-extrabold text-baba-blue-deep">
             {count > 9 ? "9+" : count}
           </span>
         )}
-      </button>
-
-      {open && (
-        <div className="absolute right-0 z-50 mt-2 w-80 max-w-[90vw] rounded-xl border-2 border-[var(--baba-yellow)] bg-white p-3 shadow-xl">
-          <div className="mb-2 flex items-center justify-between">
-            <p className="text-sm font-extrabold text-[var(--baba-blue)]">
-              Notificações
-            </p>
-            <button
-              type="button"
-              className="text-xs font-bold text-[var(--baba-blue)] underline"
-              onClick={() => markAll.mutate()}
-            >
-              Marcar todas
-            </button>
-          </div>
-          <ul className="max-h-72 space-y-2 overflow-y-auto">
-            {(listQuery.data ?? []).map((n) => (
-              <li
-                key={n.id}
-                className={`rounded-md px-2 py-2 text-xs ${
-                  n.readAt
-                    ? "bg-[var(--baba-sand)]"
-                    : "bg-yellow-50 ring-1 ring-yellow-200"
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        className="w-80 max-w-[calc(100vw-2rem)] border-2 border-baba-yellow p-2"
+      >
+        <div className="flex items-center justify-between px-2 py-1">
+          <DropdownMenuLabel className="p-0 font-extrabold text-baba-blue">
+            Notificações
+          </DropdownMenuLabel>
+          <button
+            type="button"
+            className="text-xs font-bold text-baba-blue underline"
+            onClick={() => markAll.mutate()}
+          >
+            Marcar todas
+          </button>
+        </div>
+        <DropdownMenuSeparator />
+        <ul className="max-h-72 space-y-1 overflow-y-auto">
+          {items.map((n) => (
+            <li key={n.id}>
+              <DropdownMenuItem
+                className={`flex cursor-pointer flex-col items-start gap-0.5 rounded-md px-2 py-2 ${
+                  n.readAt ? "bg-muted" : "bg-baba-yellow/25"
                 }`}
+                onClick={() => {
+                  if (!n.readAt) markOne.mutate(n.id);
+                }}
               >
-                <button
-                  type="button"
-                  className="w-full text-left"
-                  onClick={() => {
-                    if (!n.readAt) markOne.mutate(n.id);
-                  }}
-                >
-                  <p className="font-extrabold text-[var(--baba-blue)]">
-                    {n.title}
-                  </p>
-                  <p className="mt-0.5 font-medium text-[var(--baba-ink)]/80">
-                    {n.body}
-                  </p>
-                </button>
+                <p className="text-xs font-extrabold text-baba-blue">{n.title}</p>
+                <p className="text-xs font-medium text-muted-foreground">
+                  {n.body}
+                </p>
                 {n.linkPath && (
                   <Link
                     href={n.linkPath}
-                    className="mt-1 inline-block font-bold text-[var(--baba-blue)] underline"
-                    onClick={() => setOpen(false)}
+                    className="mt-1 text-xs font-bold text-baba-blue underline"
+                    onClick={(e) => e.stopPropagation()}
                   >
                     Abrir
                   </Link>
                 )}
-              </li>
-            ))}
-            {(listQuery.data?.length ?? 0) === 0 && (
-              <li className="text-xs text-[var(--baba-ink)]/60">
-                Nenhuma notificação.
-              </li>
-            )}
-          </ul>
-        </div>
-      )}
-    </div>
+              </DropdownMenuItem>
+            </li>
+          ))}
+          {items.length === 0 && (
+            <li className="px-2 py-3 text-xs font-medium text-muted-foreground">
+              Nenhuma notificação.
+            </li>
+          )}
+        </ul>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          className="min-h-10 cursor-pointer justify-center font-extrabold text-baba-blue"
+          render={<Link href="/comunicados" />}
+        >
+          Ver avisos
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }

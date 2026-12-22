@@ -197,6 +197,8 @@ export type PublicMatch = {
   blueTeamColor: string;
   yellowTeamColor: string;
   notes: string | null;
+  firstPickTeam?: string | null;
+  coinTossDone?: boolean;
 };
 
 export type PublicAttendance = {
@@ -258,6 +260,33 @@ export async function apiOpenAttendance(
   });
 }
 
+export async function apiUpdateMatch(
+  token: string,
+  matchId: string,
+  body: {
+    blueCaptainId?: string | null;
+    yellowCaptainId?: string | null;
+    title?: string;
+    tactic?: string;
+  },
+): Promise<PublicMatch> {
+  return request(`/matches/${matchId}`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiStartPicking(
+  token: string,
+  matchId: string,
+): Promise<PublicMatch> {
+  return request(`/matches/${matchId}/start-picking`, {
+    method: "POST",
+    token,
+  });
+}
+
 export async function apiListAttendance(
   token: string,
   matchId: string,
@@ -310,6 +339,8 @@ export async function apiRemoveAttendance(
   });
 }
 
+export type PositionFitLevel = "ideal" | "ok" | "mismatch" | "unknown";
+
 export type PublicMatchPlayer = {
   id: string;
   matchId: string;
@@ -320,19 +351,34 @@ export type PublicMatchPlayer = {
   pickOrder: number;
   displayName: string;
   kind: "MEMBER" | "GUEST";
+  fitLevel?: PositionFitLevel;
+};
+
+export type LineupAvailablePlayer = PublicAttendance & {
+  positions: string[];
 };
 
 export type LineupState = {
   matchId: string;
   status: string;
+  phase: "TACTICS" | "DRAFT" | "READY";
   tactic: string;
+  blueTactic: string;
+  yellowTactic: string;
+  blueTacticConfirmed: boolean;
+  yellowTacticConfirmed: boolean;
+  firstPickTeam: string | null;
+  coinTossDone: boolean;
   playersPerSide: number;
   blueTeamColor: string;
   yellowTeamColor: string;
   blueCaptainId: string | null;
   yellowCaptainId: string | null;
+  blueCaptainName: string | null;
+  yellowCaptainName: string | null;
   currentTurn: string;
-  available: PublicAttendance[];
+  openSlots: { slotId: string; label: string }[];
+  available: LineupAvailablePlayer[];
   blue: PublicMatchPlayer[];
   yellow: PublicMatchPlayer[];
   slots: string[];
@@ -345,13 +391,25 @@ export async function apiGetLineup(
   return request(`/matches/${matchId}/lineup`, { token });
 }
 
-export async function apiStartLineup(
+export async function apiCoinToss(
   token: string,
   matchId: string,
 ): Promise<LineupState> {
-  return request(`/matches/${matchId}/lineup/start`, {
+  return request(`/matches/${matchId}/lineup/coin-toss`, {
     method: "POST",
     token,
+  });
+}
+
+export async function apiConfirmTeamTactic(
+  token: string,
+  matchId: string,
+  body: { team: string; tactic: string },
+): Promise<LineupState> {
+  return request(`/matches/${matchId}/lineup/team-tactic`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
   });
 }
 
@@ -694,4 +752,62 @@ export async function apiSharePayload(
   matchId: string,
 ): Promise<MatchSharePayload> {
   return request(`/matches/${matchId}/share-payload`, { token });
+}
+
+export type TideKind = "HIGH" | "LOW";
+
+export type TideEvent = {
+  time: string;
+  hour: number;
+  minute: number;
+  level: number;
+  kind: TideKind;
+  label: string;
+};
+
+export type TideDay = {
+  day: number;
+  weekday: string;
+  isSaturday: boolean;
+  isToday: boolean;
+  events: TideEvent[];
+  babaHint: string | null;
+};
+
+export type TideMonth = {
+  location: string;
+  harborId: string;
+  harborName: string;
+  timezone: string;
+  meanLevel: number;
+  year: number;
+  month: number;
+  monthName: string;
+  source: string;
+  days: TideDay[];
+};
+
+export type TideNow = {
+  location: string;
+  harborName: string;
+  timezone: string;
+  meanLevel: number;
+  now: string;
+  date: string;
+  today: TideDay | null;
+  nextEvent: (TideEvent & { day: number; weekday: string }) | null;
+  trend: "RISING" | "FALLING" | null;
+  trendLabel: string;
+};
+
+export async function apiTidesNow(token: string): Promise<TideNow> {
+  return request("/tides/now", { token });
+}
+
+export async function apiTidesMonth(
+  token: string,
+  month?: number,
+): Promise<TideMonth> {
+  const qs = month ? `?month=${month}` : "";
+  return request(`/tides${qs}`, { token });
 }

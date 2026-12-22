@@ -5,6 +5,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
@@ -164,18 +171,24 @@ export default function MelhoresPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-1 text-xs font-bold">
               Melhor jogador
-              <select
-                className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
-                value={nomineePlayer}
-                onChange={(e) => setNomineePlayer(e.target.value)}
+              <Select
+                items={nominees.map((u) => ({ value: u.id, label: u.name }))}
+                value={nomineePlayer || null}
+                onValueChange={(value) =>
+                  setNomineePlayer(typeof value === "string" ? value : "")
+                }
               >
-                <option value="">Selecione</option>
-                {nominees.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="min-h-10 w-full font-semibold">
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {nominees.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <button
                 type="button"
                 disabled={!nomineePlayer}
@@ -192,18 +205,24 @@ export default function MelhoresPage() {
             </label>
             <label className="flex flex-col gap-1 text-xs font-bold">
               Melhor capitão
-              <select
-                className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
-                value={nomineeCaptain}
-                onChange={(e) => setNomineeCaptain(e.target.value)}
+              <Select
+                items={nominees.map((u) => ({ value: u.id, label: u.name }))}
+                value={nomineeCaptain || null}
+                onValueChange={(value) =>
+                  setNomineeCaptain(typeof value === "string" ? value : "")
+                }
               >
-                <option value="">Selecione</option>
-                {nominees.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.name}
-                  </option>
-                ))}
-              </select>
+                <SelectTrigger className="min-h-10 w-full font-semibold">
+                  <SelectValue placeholder="Selecione" />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {nominees.map((u) => (
+                    <SelectItem key={u.id} value={u.id}>
+                      {u.name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
               <button
                 type="button"
                 disabled={!nomineeCaptain}

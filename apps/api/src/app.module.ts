@@ -24,6 +24,7 @@ import { MatchesModule } from './matches/matches.module';
 import { Notification } from './notifications/entities/notification.entity';
 import { NotificationsModule } from './notifications/notifications.module';
 import { SeedModule } from './seed/seed.module';
+import { TidesModule } from './tides/tides.module';
 import { PlayerProfile } from './users/entities/player-profile.entity';
 import { User } from './users/entities/user.entity';
 import { UsersModule } from './users/users.module';
@@ -69,6 +70,7 @@ import { UsersModule } from './users/users.module';
     AwardsModule,
     NotificationsModule,
     AnnouncementsModule,
+    TidesModule,
     SeedModule,
   ],
   controllers: [HealthController],

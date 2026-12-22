@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { toPng } from "html-to-image";
+import { ChevronLeft } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -70,9 +71,10 @@ export default function BannerPage() {
     <AppShell>
       <Link
         href={`/partidas/${matchId}`}
-        className="text-sm font-bold text-[var(--baba-blue)] underline-offset-2 hover:underline"
+        className="inline-flex items-center gap-1 text-sm font-bold text-[var(--baba-blue)] underline-offset-2 hover:underline"
       >
-        ← Partida
+        <ChevronLeft className="size-4" />
+        Partida
       </Link>
 
       <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-extrabold text-[var(--baba-blue)]">
@@ -109,9 +111,7 @@ export default function BannerPage() {
               className="relative mx-auto w-[360px] overflow-hidden rounded-xl border-4 border-[var(--baba-yellow)] bg-[var(--baba-blue)] text-white shadow-xl"
               style={{ minHeight: 520 }}
             >
-              <div className="absolute inset-0 opacity-30">
-                <div className="jersey-stripes h-full w-full" />
-              </div>
+              <div className="absolute inset-0 bg-baba-blue-deep/40" />
               <div className="relative flex flex-col items-center px-5 py-6 text-center">
                 <Image
                   src="/logo-baba-tjba.png"

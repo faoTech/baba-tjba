@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { HeartTeam, PlayerPosition } from '@baba-tjba/shared';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto';
 import { PlayerProfile } from './entities/player-profile.entity';
 
@@ -48,6 +48,21 @@ export class PlayerProfilesService {
   async getByUserId(userId: string): Promise<PublicPlayerProfile> {
     const profile = await this.ensureForUser(userId);
     return this.toPublic(profile);
+  }
+
+  async positionsByUserIds(
+    userIds: string[],
+  ): Promise<Map<string, PlayerPosition[]>> {
+    if (userIds.length === 0) return new Map();
+    const rows = await this.profilesRepo.find({
+      where: { userId: In(userIds) },
+    });
+    const map = new Map<string, PlayerPosition[]>();
+    for (const id of userIds) map.set(id, []);
+    for (const row of rows) {
+      map.set(row.userId, row.positions ?? []);
+    }
+    return map;
   }
 
   async update(

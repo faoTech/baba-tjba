@@ -2,7 +2,7 @@
 
 Aplicação de gerenciamento do **Baba Amigos do TJBA** — futebol de areia (10 de linha) aos sábados na Praia de Piatã, Salvador-BA.
 
-Produto de escopo fechado (não whitelabel): presença, escalação azul/amarelo, partidas, financeiro, stats, BaVi, premiações, comunicados, notificações in-app e banner para WhatsApp.
+Produto de escopo fechado (não whitelabel): presença, escalação azul/amarelo, partidas, financeiro, stats, BaVi, premiações, comunicados, notificações in-app, banner para WhatsApp e tábua das marés de Piatã/Salvador.
 
 ![Logo Baba TJBA](./docs/assets/logo-baba-tjba.png)
 
@@ -17,8 +17,8 @@ Produto de escopo fechado (não whitelabel): presença, escalação azul/amarelo
 
 ## Status do projeto
 
-**Fase atual:** Fase 8 — Comunicados, notificações in-app e Banner WhatsApp.  
-**Status:** Escopo principal do MVP documentado concluído. Próximos passos: polish, testes E2E e deploy.
+**Fase atual:** MVP + tábua das marés (Piatã / Porto de Salvador).  
+**Status:** Escopo principal concluído, com consulta de maré alta/baixa para o baba. Próximos passos: polish, testes E2E e deploy.
 
 ## Stack
 
@@ -89,6 +89,7 @@ npm run dev
 | Perfil | http://localhost:3000/perfil |
 | Financeiro | http://localhost:3000/financeiro |
 | Partidas | http://localhost:3000/partidas |
+| Marés | http://localhost:3000/mares |
 | API Health | http://localhost:3001/health |
 | Swagger | http://localhost:3001/api/docs |
 

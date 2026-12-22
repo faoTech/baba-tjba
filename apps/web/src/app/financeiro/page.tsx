@@ -5,6 +5,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
@@ -160,22 +167,32 @@ export default function FinanceiroPage() {
               Registrar pagamento
             </h2>
             <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-              <select
-                className="flex-1 rounded-md border-2 border-[var(--baba-blue)]/30 bg-white px-3 py-2 text-sm font-semibold"
-                value={selectedUserId}
-                onChange={(e) => setSelectedUserId(e.target.value)}
-              >
-                <option value="">Selecione o associado</option>
-                {(usersQuery.data ?? [])
+              <Select
+                items={(usersQuery.data ?? [])
                   .filter((u) =>
                     ["ASSOCIADO", "SOCIO_TORCEDOR"].includes(u.role),
                   )
-                  .map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.name}
-                    </option>
-                  ))}
-              </select>
+                  .map((u) => ({ value: u.id, label: u.name }))}
+                value={selectedUserId || null}
+                onValueChange={(value) =>
+                  setSelectedUserId(typeof value === "string" ? value : "")
+                }
+              >
+                <SelectTrigger className="min-h-10 w-full flex-1 font-semibold">
+                  <SelectValue placeholder="Selecione o associado" />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {(usersQuery.data ?? [])
+                    .filter((u) =>
+                      ["ASSOCIADO", "SOCIO_TORCEDOR"].includes(u.role),
+                    )
+                    .map((u) => (
+                      <SelectItem key={u.id} value={u.id}>
+                        {u.name}
+                      </SelectItem>
+                    ))}
+                </SelectContent>
+              </Select>
               <button
                 type="button"
                 disabled={!selectedUserId || markPaidMutation.isPending}

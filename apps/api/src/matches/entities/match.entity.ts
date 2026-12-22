@@ -95,6 +95,41 @@ export class Match {
   @Column({ name: 'notes', type: 'text', nullable: true })
   notes!: string | null;
 
+  @Column({
+    name: 'first_pick_team',
+    type: 'enum',
+    enum: TeamColor,
+    nullable: true,
+  })
+  firstPickTeam!: TeamColor | null;
+
+  @Column({
+    name: 'coin_toss_winner_team',
+    type: 'enum',
+    enum: TeamColor,
+    nullable: true,
+  })
+  coinTossWinnerTeam!: TeamColor | null;
+
+  @Column({ name: 'coin_toss_at', type: 'timestamptz', nullable: true })
+  coinTossAt!: Date | null;
+
+  @Column({ name: 'blue_tactic', length: 16, default: DEFAULT_TACTIC })
+  blueTactic!: string;
+
+  @Column({ name: 'yellow_tactic', length: 16, default: DEFAULT_TACTIC })
+  yellowTactic!: string;
+
+  @Column({ name: 'blue_tactic_confirmed_at', type: 'timestamptz', nullable: true })
+  blueTacticConfirmedAt!: Date | null;
+
+  @Column({
+    name: 'yellow_tactic_confirmed_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  yellowTacticConfirmedAt!: Date | null;
+
   @OneToMany(() => Attendance, (attendance) => attendance.match)
   attendances!: Attendance[];
 

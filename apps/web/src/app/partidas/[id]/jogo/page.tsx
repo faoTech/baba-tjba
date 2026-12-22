@@ -2,11 +2,19 @@
 
 import { MatchEventType } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
@@ -57,6 +65,44 @@ export default function JogoPage() {
     if (!state) return [];
     return [...state.blue, ...state.yellow];
   }, [lineupQuery.data]);
+
+  const eventTypeItems = useMemo(
+    () => [
+      { value: MatchEventType.GOAL, label: "Gol" },
+      { value: MatchEventType.YELLOW_CARD, label: "Cartão amarelo" },
+      { value: MatchEventType.RED_CARD, label: "Cartão vermelho" },
+    ],
+    [],
+  );
+
+  const playerItems = useMemo(
+    () =>
+      lineupPlayers.map((p) => ({
+        value: p.attendanceId,
+        label: `${p.displayName} (${p.team})`,
+      })),
+    [lineupPlayers],
+  );
+
+  const assistItems = useMemo(
+    () =>
+      lineupPlayers
+        .filter((p) => p.attendanceId !== playerId)
+        .map((p) => ({
+          value: p.attendanceId,
+          label: p.displayName,
+        })),
+    [lineupPlayers, playerId],
+  );
+
+  const ratingPlayerItems = useMemo(
+    () =>
+      lineupPlayers.map((p) => ({
+        value: p.attendanceId,
+        label: p.displayName,
+      })),
+    [lineupPlayers],
+  );
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["scoreboard", matchId] });
@@ -133,9 +179,10 @@ export default function JogoPage() {
     <AppShell>
       <Link
         href={`/partidas/${matchId}`}
-        className="text-sm font-bold text-[var(--baba-blue)] underline-offset-2 hover:underline"
+        className="inline-flex items-center gap-1 text-sm font-bold text-[var(--baba-blue)] underline-offset-2 hover:underline"
       >
-        ← Partida
+        <ChevronLeft className="size-4" />
+        Partida
       </Link>
 
       <div className="mt-4 rounded-2xl bg-[var(--baba-blue)] p-6 text-center text-white shadow-lg">
@@ -182,15 +229,24 @@ export default function JogoPage() {
             Lançar evento
           </h2>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <select
-              className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
+            <Select
+              items={eventTypeItems}
               value={eventType}
-              onChange={(e) => setEventType(e.target.value)}
+              onValueChange={(value) => {
+                if (typeof value === "string") setEventType(value);
+              }}
             >
-              <option value={MatchEventType.GOAL}>Gol</option>
-              <option value={MatchEventType.YELLOW_CARD}>Cartão amarelo</option>
-              <option value={MatchEventType.RED_CARD}>Cartão vermelho</option>
-            </select>
+              <SelectTrigger className="min-h-10 w-full font-semibold">
+                <SelectValue placeholder="Tipo de evento" />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {eventTypeItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <input
               type="number"
               placeholder="Minuto"
@@ -198,33 +254,43 @@ export default function JogoPage() {
               value={minute}
               onChange={(e) => setMinute(e.target.value)}
             />
-            <select
-              className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold sm:col-span-2"
-              value={playerId}
-              onChange={(e) => setPlayerId(e.target.value)}
+            <Select
+              items={playerItems}
+              value={playerId || null}
+              onValueChange={(value) =>
+                setPlayerId(typeof value === "string" ? value : "")
+              }
             >
-              <option value="">Jogador</option>
-              {lineupPlayers.map((p) => (
-                <option key={p.attendanceId} value={p.attendanceId}>
-                  {p.displayName} ({p.team})
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="min-h-10 w-full font-semibold sm:col-span-2">
+                <SelectValue placeholder="Jogador" />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {playerItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             {eventType === MatchEventType.GOAL && (
-              <select
-                className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold sm:col-span-2"
-                value={assistId}
-                onChange={(e) => setAssistId(e.target.value)}
+              <Select
+                items={assistItems}
+                value={assistId || null}
+                onValueChange={(value) =>
+                  setAssistId(typeof value === "string" ? value : "")
+                }
               >
-                <option value="">Assistência (opcional)</option>
-                {lineupPlayers
-                  .filter((p) => p.attendanceId !== playerId)
-                  .map((p) => (
-                    <option key={p.attendanceId} value={p.attendanceId}>
-                      {p.displayName}
-                    </option>
+                <SelectTrigger className="min-h-10 w-full font-semibold sm:col-span-2">
+                  <SelectValue placeholder="Assistência (opcional)" />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {assistItems.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
                   ))}
-              </select>
+                </SelectContent>
+              </Select>
             )}
           </div>
           <button
@@ -288,18 +354,24 @@ export default function JogoPage() {
         </h2>
         {isDiretoria && (
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <select
-              className="flex-1 rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
-              value={ratingPlayer}
-              onChange={(e) => setRatingPlayer(e.target.value)}
+            <Select
+              items={ratingPlayerItems}
+              value={ratingPlayer || null}
+              onValueChange={(value) =>
+                setRatingPlayer(typeof value === "string" ? value : "")
+              }
             >
-              <option value="">Jogador</option>
-              {lineupPlayers.map((p) => (
-                <option key={p.attendanceId} value={p.attendanceId}>
-                  {p.displayName}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger className="min-h-10 w-full flex-1 font-semibold">
+                <SelectValue placeholder="Jogador" />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {ratingPlayerItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
             <input
               type="number"
               min={1}

@@ -24,6 +24,7 @@ import { CreateMatchDto } from './dto/create-match.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
 import { MatchesService } from './matches.service';
 import type { PublicMatch } from './matches.service';
+import { LineupService } from './lineup.service';
 import { ShareService } from './share.service';
 
 @ApiTags('matches')
@@ -34,6 +35,7 @@ export class MatchesController {
   constructor(
     private readonly matchesService: MatchesService,
     private readonly shareService: ShareService,
+    private readonly lineupService: LineupService,
   ) {}
 
   @Get()
@@ -89,8 +91,11 @@ export class MatchesController {
   @Post(':id/start-picking')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Inicia bate de times (status PICKING)' })
-  startPicking(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
-    return this.matchesService.setStatus(id, MatchStatus.PICKING);
+  async startPicking(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PublicMatch> {
+    await this.lineupService.prepareStartPicking(id);
+    return this.matchesService.getPublic(id);
   }
 
   @Post(':id/go-live')

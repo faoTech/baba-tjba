@@ -1,0 +1,70 @@
+"use client";
+
+import Link from "next/link";
+import { cn } from "@/lib/utils";
+import { isNavActive, type NavItem } from "@/lib/nav-config";
+
+type NavLinkProps = {
+  item: NavItem;
+  pathname: string;
+  variant: "header" | "bottom" | "sheet";
+  onNavigate?: () => void;
+};
+
+export function NavLink({
+  item,
+  pathname,
+  variant,
+  onNavigate,
+}: NavLinkProps) {
+  const active = isNavActive(pathname, item.href);
+  const Icon = item.icon;
+
+  const base =
+    variant === "bottom"
+      ? "flex min-h-11 min-w-11 flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 text-[10px] font-bold"
+      : variant === "sheet"
+        ? "flex min-h-11 w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-bold"
+        : "flex min-h-9 shrink-0 items-center rounded-full px-2.5 py-1.5 text-xs font-bold sm:px-3 sm:text-sm";
+
+  const activeClass =
+    variant === "bottom"
+      ? "text-baba-blue"
+      : active
+        ? "bg-baba-yellow text-baba-blue-deep"
+        : "";
+
+  const inactiveClass =
+    variant === "header"
+      ? "bg-white/15 text-white hover:bg-white/25"
+      : variant === "bottom"
+        ? "text-baba-ink"
+        : "text-baba-ink hover:bg-muted";
+
+  return (
+    <Link
+      href={item.href}
+      onClick={onNavigate}
+      className={cn(
+        base,
+        active ? activeClass : inactiveClass,
+        variant === "bottom" && active && "text-baba-blue",
+      )}
+      aria-current={active ? "page" : undefined}
+    >
+      {variant !== "header" && (
+        <Icon
+          className={cn(
+            "shrink-0",
+            variant === "bottom" ? "size-5" : "size-4",
+            variant === "bottom" && active && "text-baba-blue",
+          )}
+          aria-hidden
+        />
+      )}
+      <span className={variant === "bottom" ? "leading-tight" : undefined}>
+        {item.label}
+      </span>
+    </Link>
+  );
+}

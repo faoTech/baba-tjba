@@ -31,3 +31,23 @@ export function isValidBrPhone(input: string): boolean {
     return false;
   }
 }
+
+/**
+ * Format a BR phone as the user types: (71) 99114-9999 or (71) 3333-4444.
+ */
+export function formatBrPhoneMask(value: string): string {
+  let digits = digitsOnly(value);
+  if (digits.startsWith('55') && digits.length > 11) {
+    digits = digits.slice(2);
+  }
+  digits = digits.slice(0, 11);
+  if (!digits) return '';
+  if (digits.length <= 2) return `(${digits}`;
+  const ddd = digits.slice(0, 2);
+  const rest = digits.slice(2);
+  if (rest.length <= 4) return `(${ddd}) ${rest}`;
+  if (digits.length <= 10) {
+    return `(${ddd}) ${rest.slice(0, 4)}-${rest.slice(4)}`;
+  }
+  return `(${ddd}) ${rest.slice(0, 5)}-${rest.slice(5)}`;
+}

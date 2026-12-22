@@ -15,7 +15,7 @@ import {
   ApiProperty,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
+import { IsEnum, IsString, IsUUID } from 'class-validator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -33,10 +33,19 @@ class PickPlayerDto {
   @IsEnum(TeamColor)
   team!: TeamColor;
 
-  @ApiProperty({ required: false, nullable: true })
-  @IsOptional()
+  @ApiProperty()
   @IsString()
-  slot?: string | null;
+  slot!: string;
+}
+
+class TeamTacticDto {
+  @ApiProperty({ enum: TeamColor })
+  @IsEnum(TeamColor)
+  team!: TeamColor;
+
+  @ApiProperty({ example: '4-3-3' })
+  @IsString()
+  tactic!: string;
 }
 
 class SetTacticDto {
@@ -58,6 +67,31 @@ export class LineupController {
     @Param('matchId', ParseUUIDPipe) matchId: string,
   ): Promise<LineupState> {
     return this.lineupService.getState(matchId);
+  }
+
+  @Post('coin-toss')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Sorteia moeda e define primeira escolha' })
+  coinToss(
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @CurrentUser() user: User,
+  ): Promise<LineupState> {
+    return this.lineupService.coinToss(matchId, user);
+  }
+
+  @Post('team-tactic')
+  @ApiOkResponse({ description: 'Confirma tática de um time' })
+  teamTactic(
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @CurrentUser() user: User,
+    @Body() dto: TeamTacticDto,
+  ): Promise<LineupState> {
+    return this.lineupService.confirmTeamTactic(
+      matchId,
+      dto.team,
+      dto.tactic,
+      user,
+    );
   }
 
   @Post('pick')
@@ -87,22 +121,12 @@ export class LineupController {
   }
 
   @Post('tactic')
-  @ApiOkResponse({ description: 'Altera tática' })
+  @ApiOkResponse({ description: 'Altera tática (legado — time home)' })
   setTactic(
     @Param('matchId', ParseUUIDPipe) matchId: string,
     @CurrentUser() user: User,
     @Body() dto: SetTacticDto,
   ): Promise<LineupState> {
     return this.lineupService.setTactic(matchId, dto.tactic, user);
-  }
-
-  @Post('start')
-  @Roles(UserRole.DIRETORIA)
-  @ApiOkResponse({ description: 'Garante status PICKING e retorna estado' })
-  async start(
-    @Param('matchId', ParseUUIDPipe) matchId: string,
-  ): Promise<LineupState> {
-    await this.lineupService.ensurePicking(matchId);
-    return this.lineupService.getState(matchId);
   }
 }

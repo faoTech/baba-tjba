@@ -6,6 +6,19 @@ import Link from "next/link";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { EmptyState } from "@/components/empty-state";
+import { LoadingScreen } from "@/components/loading-screen";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { ApiError, apiCreateMatch, apiListMatches } from "@/lib/api";
 
@@ -60,101 +73,112 @@ export default function PartidasPage() {
   });
 
   if (!ready) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center">
-        Carregando…
-      </main>
-    );
+    return <LoadingScreen variant="plain" />;
   }
+
+  const matches = matchesQuery.data ?? [];
 
   return (
     <AppShell>
-      <h1 className="font-[family-name:var(--font-display)] text-3xl font-extrabold text-[var(--baba-blue)]">
-        Partidas
-      </h1>
-      <p className="mt-1 text-sm font-medium text-[var(--baba-ink)]/80">
-        Sábados em Piatã — presença e convidados.
-      </p>
+      <PageHeader
+        title="Partidas"
+        description="Sábados em Piatã — presença e convidados."
+      />
 
       {isDiretoria && (
-        <section className="mt-6 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
-          <h2 className="text-sm font-extrabold uppercase tracking-wide text-[var(--baba-blue)]">
-            Nova partida
-          </h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-            <label className="flex flex-col gap-1 text-xs font-bold">
-              Título
-              <input
-                className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
+        <Card className="mt-6 border-2 border-baba-blue/20">
+          <CardHeader>
+            <CardTitle className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+              Nova partida
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="match-title" className="text-xs font-bold">
+                Título
+              </Label>
+              <Input
+                id="match-title"
+                className="min-h-10 font-semibold"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
               />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-bold">
-              Data e hora
-              <input
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="match-starts" className="text-xs font-bold">
+                Data e hora
+              </Label>
+              <Input
+                id="match-starts"
                 type="datetime-local"
-                className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
+                className="min-h-10 font-semibold"
                 value={startsLocal}
                 onChange={(e) => setStartsLocal(e.target.value)}
               />
-            </label>
-            <label className="flex flex-col gap-1 text-xs font-bold">
-              Jogadores por lado
-              <input
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="match-players" className="text-xs font-bold">
+                Jogadores por lado
+              </Label>
+              <Input
+                id="match-players"
                 type="number"
                 min={5}
                 max={11}
-                className="rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
+                className="min-h-10 font-semibold"
                 value={playersPerSide}
                 onChange={(e) => setPlayersPerSide(Number(e.target.value))}
               />
-            </label>
-          </div>
-          <button
-            type="button"
-            disabled={createMutation.isPending}
-            onClick={() => createMutation.mutate()}
-            className="mt-4 rounded-md bg-[var(--baba-yellow)] px-4 py-2 text-sm font-extrabold text-[var(--baba-blue-deep)] disabled:opacity-60"
-          >
-            {createMutation.isPending ? "Criando…" : "Criar partida"}
-          </button>
-        </section>
+            </div>
+            <div className="flex items-end sm:col-span-2">
+              <Button
+                type="button"
+                disabled={createMutation.isPending}
+                onClick={() => createMutation.mutate()}
+                className="min-h-11 bg-baba-yellow font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90"
+              >
+                {createMutation.isPending ? "Criando…" : "Criar partida"}
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       <ul className="mt-6 space-y-3">
-        {(matchesQuery.data ?? []).map((match) => (
+        {matches.map((match) => (
           <li key={match.id}>
-            <Link
-              href={`/partidas/${match.id}`}
-              className="block rounded-xl border-2 border-[var(--baba-blue)]/15 bg-white p-4 transition hover:border-[var(--baba-blue)]"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
-                <div>
-                  <p className="font-extrabold text-[var(--baba-blue)]">
-                    {match.title || "Baba TJBA"}
-                  </p>
-                  <p className="text-sm font-semibold">
-                    {formatStartsAt(match.startsAt)} · {match.location}
-                  </p>
-                  <p className="mt-1 text-xs font-medium text-[var(--baba-ink)]/70">
-                    {match.type} · {match.playersPerSide} de cada lado ·{" "}
-                    {match.tactic}
-                  </p>
-                </div>
-                <span className="rounded-md bg-[var(--baba-blue)] px-2 py-1 text-xs font-extrabold text-white">
-                  {match.status}
-                </span>
-              </div>
+            <Link href={`/partidas/${match.id}`} className="block">
+              <Card className="border-2 border-baba-blue/15 transition hover:border-baba-blue">
+                <CardContent className="flex flex-wrap items-start justify-between gap-2 pt-4">
+                  <div>
+                    <p className="font-extrabold text-baba-blue">
+                      {match.title || "Baba TJBA"}
+                    </p>
+                    <p className="text-sm font-semibold">
+                      {formatStartsAt(match.startsAt)} · {match.location}
+                    </p>
+                    <p className="mt-1 text-xs font-medium text-muted-foreground">
+                      {match.type} · {match.playersPerSide} de cada lado ·{" "}
+                      {match.tactic}
+                    </p>
+                  </div>
+                  <Badge className="bg-baba-blue font-extrabold text-white">
+                    {match.status}
+                  </Badge>
+                </CardContent>
+              </Card>
             </Link>
           </li>
         ))}
-        {(matchesQuery.data?.length ?? 0) === 0 && !matchesQuery.isLoading && (
-          <li className="text-sm font-medium text-[var(--baba-ink)]/70">
-            Nenhuma partida ainda.
-          </li>
-        )}
       </ul>
+
+      {matches.length === 0 && !matchesQuery.isLoading && (
+        <EmptyState
+          className="mt-6"
+          title="Nenhuma partida ainda"
+          description="Quando a diretoria criar um baba, ele aparece aqui."
+        />
+      )}
     </AppShell>
   );
 }

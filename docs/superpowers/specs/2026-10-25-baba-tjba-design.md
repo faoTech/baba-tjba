@@ -26,7 +26,6 @@ Centralizar o dia a dia do baba de areia (10 de linha): presença, escolha dos t
 - Notificações push (apenas in-app)
 - OTP por SMS ou WhatsApp Business API
 - Login de convidados (convidado não acessa o sistema)
-- Integração automática com tábua de marés
 - Pagamento online de mensalidade (controle manual/registro pela diretoria)
 
 ---
