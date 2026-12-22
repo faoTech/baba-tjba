@@ -1,5 +1,11 @@
 import { z } from 'zod';
-import { FeeStatus, HeartTeam, PlayerPosition, UserRole } from './enums';
+import {
+  FeeStatus,
+  GuestFeeStatus,
+  HeartTeam,
+  PlayerPosition,
+  UserRole,
+} from './enums';
 import { normalizeBrPhone } from './phone';
 
 const phoneSchema = z
@@ -70,7 +76,27 @@ export const upsertMembershipFeeSchema = z.object({
   year: z.number().int().min(2020).max(2100),
   month: z.number().int().min(1).max(12),
   status: z.nativeEnum(FeeStatus),
+  amountCents: z.number().int().min(0).optional(),
+  paidAt: z.string().min(1).optional(),
   notes: z.string().max(255).optional(),
 });
 
 export type UpsertMembershipFeeInput = z.infer<typeof upsertMembershipFeeSchema>;
+
+export const updateFinanceSettingsSchema = z.object({
+  memberFeeCents: z.number().int().min(0),
+  guestFeeCents: z.number().int().min(0),
+});
+
+export type UpdateFinanceSettingsInput = z.infer<
+  typeof updateFinanceSettingsSchema
+>;
+
+export const updateGuestFeeSchema = z.object({
+  status: z.nativeEnum(GuestFeeStatus),
+  amountCents: z.number().int().min(0).optional(),
+  paidAt: z.string().min(1).optional(),
+  notes: z.string().max(255).optional(),
+});
+
+export type UpdateGuestFeeInput = z.infer<typeof updateGuestFeeSchema>;

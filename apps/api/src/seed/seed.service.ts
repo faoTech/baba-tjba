@@ -104,6 +104,8 @@ export class SeedService implements OnModuleInit {
     const { year, month } = this.financeService.currentCompetence();
     let created = 0;
     let feesPaid = 0;
+    await this.financeService.ensureSettings();
+    const settings = await this.financeService.getSettings();
 
     for (let i = 0; i < ASSOCIADO_SEED_COUNT; i += 1) {
       const phone = String(ASSOCIADO_PHONE_BASE + i + 1);
@@ -126,6 +128,7 @@ export class SeedService implements OnModuleInit {
         year,
         month,
         status: FeeStatus.PAID,
+        amountCents: settings.memberFeeCents,
         notes: 'Seed: mensalidade em dia',
       });
       feesPaid += 1;

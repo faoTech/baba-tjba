@@ -9,6 +9,7 @@ import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingScreen } from "@/components/loading-screen";
+import { Badge } from "@/components/ui/badge";
 import { MatchStepper } from "@/components/match-stepper";
 import { PageHeader } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -39,7 +40,13 @@ import {
   apiRefreshAttendanceEligibility,
   apiRemoveAttendance,
   apiTidesMonth,
+  apiUpdateGuestFee,
 } from "@/lib/api";
+import {
+  GUEST_FEE_STATUS_LABEL,
+  feeStatusClass,
+} from "@/lib/finance-labels";
+import { centsToInput, formatBRL, inputToCents } from "@/lib/money";
 
 export default function PartidaDetailPage() {
   const params = useParams<{ id: string }>();
@@ -51,6 +58,9 @@ export default function PartidaDetailPage() {
   const [memberId, setMemberId] = useState("");
   const [guestName, setGuestName] = useState("");
   const [broughtById, setBroughtById] = useState("");
+  const [guestFeeDrafts, setGuestFeeDrafts] = useState<Record<string, string>>(
+    {},
+  );
 
   const matchQuery = useQuery({
     queryKey: ["match", matchId],
@@ -174,6 +184,28 @@ export default function PartidaDetailPage() {
     },
     onError: (e) =>
       toast.error(e instanceof ApiError ? e.message : "Falha ao remover"),
+  });
+
+  const guestFeeMutation = useMutation({
+    mutationFn: (payload: {
+      attendanceId: string;
+      status: "PENDING" | "PAID" | "EXEMPT";
+      amountCents?: number;
+    }) =>
+      apiUpdateGuestFee(accessToken!, matchId, payload.attendanceId, {
+        status: payload.status,
+        amountCents: payload.amountCents,
+      }),
+    onSuccess: () => {
+      toast.success("Taxa do convidado atualizada");
+      invalidate();
+      void queryClient.invalidateQueries({ queryKey: ["finance-summary"] });
+      void queryClient.invalidateQueries({ queryKey: ["finance-guest-fees"] });
+    },
+    onError: (e) =>
+      toast.error(
+        e instanceof ApiError ? e.message : "Falha ao atualizar taxa",
+      ),
   });
 
   if (!ready) {
@@ -467,6 +499,95 @@ export default function PartidaDetailPage() {
                   {row.eligible ? "Elegível" : "Não elegível"} —{" "}
                   {row.eligibilityReason}
                 </p>
+                {row.kind === "GUEST" && (
+                  <div className="ml-8 mt-2 flex flex-wrap items-center gap-2">
+                    <Badge
+                      className={feeStatusClass(row.guestFeeStatus ?? "PENDING")}
+                    >
+                      Taxa{" "}
+                      {GUEST_FEE_STATUS_LABEL[row.guestFeeStatus ?? "PENDING"]}
+                    </Badge>
+                    <span className="text-xs font-bold">
+                      {row.guestFeeStatus === "EXEMPT"
+                        ? "Isento"
+                        : formatBRL(row.guestFeeAmountCents)}
+                    </span>
+                  </div>
+                )}
+                {isDiretoria && row.kind === "GUEST" && (
+                  <div className="ml-8 mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <Input
+                      inputMode="decimal"
+                      className="min-h-11 w-full font-semibold sm:w-28"
+                      value={
+                        guestFeeDrafts[row.id] ??
+                        centsToInput(row.guestFeeAmountCents)
+                      }
+                      onChange={(event) =>
+                        setGuestFeeDrafts((current) => ({
+                          ...current,
+                          [row.id]: event.target.value,
+                        }))
+                      }
+                      placeholder="R$"
+                    />
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        className="min-h-11 font-extrabold"
+                        disabled={guestFeeMutation.isPending}
+                        onClick={() => {
+                          const amountCents = inputToCents(
+                            guestFeeDrafts[row.id] ??
+                              centsToInput(row.guestFeeAmountCents),
+                          );
+                          guestFeeMutation.mutate({
+                            attendanceId: row.id,
+                            status: "PAID",
+                            amountCents: amountCents ?? undefined,
+                          });
+                        }}
+                      >
+                        Pago
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="min-h-11 font-extrabold"
+                        disabled={guestFeeMutation.isPending}
+                        onClick={() =>
+                          guestFeeMutation.mutate({
+                            attendanceId: row.id,
+                            status: "EXEMPT",
+                          })
+                        }
+                      >
+                        Isentar
+                      </Button>
+                      {row.guestFeeStatus !== "PENDING" && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="min-h-11 font-extrabold"
+                          disabled={guestFeeMutation.isPending}
+                          onClick={() =>
+                            guestFeeMutation.mutate({
+                              attendanceId: row.id,
+                              status: "PENDING",
+                              amountCents:
+                                inputToCents(
+                                  guestFeeDrafts[row.id] ??
+                                    centsToInput(row.guestFeeAmountCents),
+                                ) ?? undefined,
+                            })
+                          }
+                        >
+                          Pendente
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
               {isDiretoria && (
                 <button

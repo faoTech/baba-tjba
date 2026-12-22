@@ -35,6 +35,9 @@ export class MembershipFee {
   @Column({ type: 'enum', enum: FeeStatus, default: FeeStatus.PENDING })
   status!: FeeStatus;
 
+  @Column({ name: 'amount_cents', type: 'int', nullable: true })
+  amountCents!: number | null;
+
   @Column({ name: 'paid_at', type: 'timestamptz', nullable: true })
   paidAt!: Date | null;
 

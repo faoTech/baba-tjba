@@ -1,4 +1,4 @@
-import { UserRole } from '@baba-tjba/shared';
+import { GuestFeeStatus, UserRole } from '@baba-tjba/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -29,6 +29,9 @@ export type PublicAttendance = {
   guestName: string | null;
   broughtByUserId: string | null;
   broughtByName: string | null;
+  guestFeeStatus: GuestFeeStatus | null;
+  guestFeeAmountCents: number | null;
+  guestFeePaidAt: Date | null;
 };
 
 @Injectable()
@@ -43,7 +46,14 @@ export class AttendanceService {
     private readonly financeService: FinanceService,
   ) {}
 
-  private toPublic(row: Attendance): PublicAttendance {
+  private toPublic(
+    row: Attendance,
+    guestFee?: {
+      status: GuestFeeStatus;
+      amountCents: number | null;
+      paidAt: Date | null;
+    } | null,
+  ): PublicAttendance {
     const isGuest = Boolean(row.guestId);
     return {
       id: row.id,
@@ -60,17 +70,24 @@ export class AttendanceService {
       guestName: row.guest?.name ?? null,
       broughtByUserId: row.guest?.broughtByUserId ?? null,
       broughtByName: row.guest?.broughtBy?.name ?? null,
+      guestFeeStatus: isGuest ? (guestFee?.status ?? GuestFeeStatus.PENDING) : null,
+      guestFeeAmountCents: isGuest ? (guestFee?.amountCents ?? null) : null,
+      guestFeePaidAt: isGuest ? (guestFee?.paidAt ?? null) : null,
     };
   }
 
   async listByMatch(matchId: string): Promise<PublicAttendance[]> {
     await this.matchesService.findById(matchId);
+    await this.financeService.ensureGuestFeesForMatch(matchId);
     const rows = await this.attendanceRepo.find({
       where: { matchId },
       relations: { user: true, guest: { broughtBy: true } },
       order: { arrivalOrder: 'ASC' },
     });
-    return rows.map((r) => this.toPublic(r));
+    const fees = await this.financeService.getGuestFeesByAttendanceIds(
+      rows.filter((row) => row.guestId).map((row) => row.id),
+    );
+    return rows.map((row) => this.toPublic(row, fees.get(row.id) ?? null));
   }
 
   /** Ordered pick queue: eligible members first by arrival, then guests. */
@@ -164,11 +181,12 @@ export class AttendanceService {
       eligibilityReason: 'Convidado (após associados na escolha)',
     });
     const saved = await this.attendanceRepo.save(row);
+    const guestFee = await this.financeService.ensureGuestFeeForAttendance(saved);
     const full = await this.attendanceRepo.findOne({
       where: { id: saved.id },
       relations: { user: true, guest: { broughtBy: true } },
     });
-    return this.toPublic(full!);
+    return this.toPublic(full!, guestFee);
   }
 
   async remove(matchId: string, attendanceId: string): Promise<void> {

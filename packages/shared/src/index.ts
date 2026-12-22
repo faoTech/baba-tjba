@@ -5,6 +5,7 @@ export {
   MatchStatus,
   TeamColor,
   FeeStatus,
+  GuestFeeStatus,
   MatchEventType,
   PlayerPosition,
   AwardCategory,
@@ -26,6 +27,8 @@ export {
   updateUserSchema,
   updatePlayerProfileSchema,
   upsertMembershipFeeSchema,
+  updateFinanceSettingsSchema,
+  updateGuestFeeSchema,
 } from './schemas';
 
 export type {
@@ -35,6 +38,8 @@ export type {
   UpdateUserInput,
   UpdatePlayerProfileInput,
   UpsertMembershipFeeInput,
+  UpdateFinanceSettingsInput,
+  UpdateGuestFeeInput,
 } from './schemas';
 
 export {

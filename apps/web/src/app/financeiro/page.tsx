@@ -1,65 +1,167 @@
 "use client";
 
-import { FeeStatus } from "@baba-tjba/shared";
+import { FeeStatus, UserRole } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { EmptyState } from "@/components/empty-state";
+import { FeePaymentSheet } from "@/components/finance/fee-payment-sheet";
+import { LoadingScreen } from "@/components/loading-screen";
+import { PageHeader } from "@/components/page-header";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
+  apiFinanceGuestFees,
   apiFinanceMe,
-  apiListOverdue,
-  apiListUsers,
+  apiFinanceMembers,
+  apiFinanceSettings,
+  apiFinanceSummary,
+  apiUpdateFinanceSettings,
   apiUpsertFee,
+  type FinanceMemberRow,
 } from "@/lib/api";
+import {
+  FEE_STATUS_LABEL,
+  GUEST_FEE_STATUS_LABEL,
+  ROLE_LABEL,
+  feeStatusClass,
+} from "@/lib/finance-labels";
+import {
+  centsToInput,
+  competenceLabel,
+  formatBRL,
+  inputToCents,
+  shiftCompetence,
+} from "@/lib/money";
+
+const FILTERS = [
+  { id: "ALL", label: "Todos" },
+  { id: "PENDING", label: "Pendentes" },
+  { id: "PAID", label: "Pagos" },
+  { id: "OVERDUE", label: "Atrasados" },
+] as const;
 
 export default function FinanceiroPage() {
+  const router = useRouter();
   const { ready, accessToken, user } = useRequireAuth();
   const queryClient = useQueryClient();
-  const isDiretoria = user?.role === "DIRETORIA";
+  const isDiretoria = user?.role === UserRole.DIRETORIA;
   const now = useMemo(() => new Date(), []);
-  const [year] = useState(now.getFullYear());
-  const [month] = useState(now.getMonth() + 1);
-  const [selectedUserId, setSelectedUserId] = useState("");
+  const [year, setYear] = useState(now.getFullYear());
+  const [month, setMonth] = useState(now.getMonth() + 1);
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("ALL");
+  const [selected, setSelected] = useState<FinanceMemberRow | null>(null);
+  const [memberFeeInput, setMemberFeeInput] = useState("");
+  const [guestFeeInput, setGuestFeeInput] = useState("");
 
   const mineQuery = useQuery({
     queryKey: ["finance-me"],
-    enabled: ready && Boolean(accessToken),
+    enabled: ready && Boolean(accessToken) && !isDiretoria,
     queryFn: () => apiFinanceMe(accessToken!),
   });
 
-  const overdueQuery = useQuery({
-    queryKey: ["finance-overdue", year, month],
+  const settingsQuery = useQuery({
+    queryKey: ["finance-settings"],
     enabled: ready && isDiretoria && Boolean(accessToken),
-    queryFn: () => apiListOverdue(accessToken!, year, month),
+    queryFn: () => apiFinanceSettings(accessToken!),
   });
 
-  const usersQuery = useQuery({
-    queryKey: ["users"],
+  const summaryQuery = useQuery({
+    queryKey: ["finance-summary", year, month],
     enabled: ready && isDiretoria && Boolean(accessToken),
-    queryFn: () => apiListUsers(accessToken!),
+    queryFn: () => apiFinanceSummary(accessToken!, year, month),
   });
 
-  const markPaidMutation = useMutation({
-    mutationFn: (userId: string) =>
-      apiUpsertFee(accessToken!, {
-        userId,
+  const membersQuery = useQuery({
+    queryKey: ["finance-members", year, month, query, filter],
+    enabled: ready && isDiretoria && Boolean(accessToken),
+    queryFn: () =>
+      apiFinanceMembers(accessToken!, {
         year,
         month,
-        status: FeeStatus.PAID,
+        q: query.trim() || undefined,
+        status: filter === "ALL" ? undefined : filter,
+      }),
+  });
+
+  const guestsQuery = useQuery({
+    queryKey: ["finance-guest-fees", year, month],
+    enabled: ready && isDiretoria && Boolean(accessToken),
+    queryFn: () => apiFinanceGuestFees(accessToken!, year, month),
+  });
+
+  const invalidateFinance = () => {
+    void queryClient.invalidateQueries({ queryKey: ["finance-summary"] });
+    void queryClient.invalidateQueries({ queryKey: ["finance-members"] });
+    void queryClient.invalidateQueries({ queryKey: ["finance-guest-fees"] });
+    void queryClient.invalidateQueries({ queryKey: ["finance-member"] });
+    void queryClient.invalidateQueries({ queryKey: ["finance-me"] });
+  };
+
+  const settingsMutation = useMutation({
+    mutationFn: () => {
+      const memberFeeCents = inputToCents(memberFeeInput);
+      const guestFeeCents = inputToCents(guestFeeInput);
+      if (memberFeeCents == null || guestFeeCents == null) {
+        throw new Error("Informe os dois valores padrão.");
+      }
+      return apiUpdateFinanceSettings(accessToken!, {
+        memberFeeCents,
+        guestFeeCents,
+      });
+    },
+    onSuccess: () => {
+      toast.success("Valores padrão atualizados");
+      void queryClient.invalidateQueries({ queryKey: ["finance-settings"] });
+      invalidateFinance();
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : "Falha ao salvar valores",
+      );
+    },
+  });
+
+  const payMutation = useMutation({
+    mutationFn: (values: {
+      userId: string;
+      status: "PAID" | "PENDING" | "OVERDUE";
+      amountCents?: number;
+      paidAt?: string;
+      notes?: string;
+    }) =>
+      apiUpsertFee(accessToken!, {
+        userId: values.userId,
+        year,
+        month,
+        status: values.status,
+        amountCents: values.amountCents,
+        paidAt: values.paidAt,
+        notes: values.notes,
       }),
     onSuccess: () => {
-      toast.success("Mensalidade marcada como paga");
-      void queryClient.invalidateQueries({ queryKey: ["finance-overdue"] });
-      void queryClient.invalidateQueries({ queryKey: ["finance-me"] });
+      toast.success("Mensalidade atualizada");
+      setSelected(null);
+      invalidateFinance();
     },
     onError: (error) => {
       toast.error(
@@ -68,143 +170,414 @@ export default function FinanceiroPage() {
     },
   });
 
+  useEffect(() => {
+    const settings = settingsQuery.data;
+    if (!settings) return;
+    setMemberFeeInput(centsToInput(settings.memberFeeCents));
+    setGuestFeeInput(centsToInput(settings.guestFeeCents));
+  }, [settingsQuery.data]);
+
   if (!ready) {
+    return <LoadingScreen variant="plain" />;
+  }
+
+  if (!isDiretoria) {
+    const eligibility = mineQuery.data?.eligibility;
     return (
-      <main className="flex min-h-dvh items-center justify-center">
-        Carregando…
-      </main>
+      <AppShell>
+        <PageHeader
+          title="Financeiro"
+          description="Acompanhe sua mensalidade."
+        />
+        <Card className="mt-6 border-2 border-baba-blue/15">
+          <CardHeader>
+            <CardTitle className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+              Seu status
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {eligibility && (
+              <>
+                <Badge className={feeStatusClass(eligibility.status ?? "PENDING")}>
+                  {eligibility.eligible ? "Elegível para jogar" : "Não elegível"}
+                </Badge>
+                <p className="mt-2 text-sm font-medium">{eligibility.reason}</p>
+              </>
+            )}
+            <ul className="mt-4 space-y-2">
+              {(mineQuery.data?.fees ?? []).slice(0, 6).map((fee) => (
+                <li
+                  key={fee.id}
+                  className="flex items-center justify-between rounded-md bg-muted px-3 py-2 text-sm font-semibold"
+                >
+                  <span>
+                    {String(fee.month).padStart(2, "0")}/{fee.year}
+                  </span>
+                  <span>
+                    {FEE_STATUS_LABEL[fee.status]} · {formatBRL(fee.amountCents)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
+      </AppShell>
     );
   }
 
-  const eligibility = mineQuery.data?.eligibility;
+  const settings = settingsQuery.data;
+  const summary = summaryQuery.data;
+  const members = membersQuery.data ?? [];
+  const guests = guestsQuery.data ?? [];
+  const settingsEmpty =
+    (settings?.memberFeeCents ?? 0) === 0 && (settings?.guestFeeCents ?? 0) === 0;
 
   return (
-    <AppShell>
-      <h1 className="font-[family-name:var(--font-display)] text-3xl font-extrabold text-[var(--baba-blue)]">
-        Financeiro
-      </h1>
-      <p className="mt-1 text-sm font-medium">
-        Competência {String(month).padStart(2, "0")}/{year}
-      </p>
+    <AppShell wide>
+      <PageHeader
+        title="Financeiro"
+        description="Mensalidades, convidados e total recebido no mês."
+      />
 
-      <section className="mt-6 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
-        <h2 className="text-sm font-extrabold uppercase tracking-wide text-[var(--baba-blue)]">
-          Seu status
-        </h2>
-        {mineQuery.isLoading && <p className="mt-2 text-sm">Carregando…</p>}
-        {eligibility && (
-          <div className="mt-3">
-            <p
-              className={`inline-block rounded-md px-3 py-2 text-sm font-extrabold ${
-                eligibility.eligible
-                  ? "bg-emerald-100 text-emerald-900"
-                  : "bg-red-100 text-red-900"
-              }`}
+      <div className="mt-4 flex items-center justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-lg"
+          className="min-h-11 min-w-11"
+          onClick={() => {
+            const next = shiftCompetence(year, month, -1);
+            setYear(next.year);
+            setMonth(next.month);
+          }}
+          aria-label="Mês anterior"
+        >
+          <ChevronLeft />
+        </Button>
+        <p className="font-[family-name:var(--font-display)] text-2xl font-extrabold text-baba-blue">
+          {competenceLabel(year, month)}
+        </p>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon-lg"
+          className="min-h-11 min-w-11"
+          onClick={() => {
+            const next = shiftCompetence(year, month, 1);
+            setYear(next.year);
+            setMonth(next.month);
+          }}
+          aria-label="Próximo mês"
+        >
+          <ChevronRight />
+        </Button>
+      </div>
+
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <SummaryCard
+          label="Total recebido"
+          value={formatBRL(summary?.totalReceivedCents ?? 0)}
+        />
+        <SummaryCard
+          label="Mensalidades"
+          value={formatBRL(summary?.membersReceivedCents ?? 0)}
+          hint={`${summary?.membersPaid ?? 0} pagos`}
+        />
+        <SummaryCard
+          label="Convidados"
+          value={formatBRL(summary?.guestsReceivedCents ?? 0)}
+          hint={`${summary?.guestsPaid ?? 0} pagos`}
+        />
+        <SummaryCard
+          label="Pendências"
+          value={String(
+            (summary?.membersPending ?? 0) +
+              (summary?.membersOverdue ?? 0) +
+              (summary?.guestsPending ?? 0),
+          )}
+          hint={`${summary?.membersOverdue ?? 0} atrasados`}
+        />
+      </div>
+
+      {(settingsEmpty || (summary?.membersPaidWithoutAmount ?? 0) > 0) && (
+        <p className="mt-3 text-sm font-semibold text-baba-blue">
+          {settingsEmpty
+            ? "Configure os valores padrão antes de lançar pagamentos."
+            : `${summary?.membersPaidWithoutAmount} mensalidade(s) paga(s) ainda sem valor informado.`}
+        </p>
+      )}
+
+      <Card className="mt-6 border-2 border-baba-blue/15">
+        <CardHeader>
+          <CardTitle className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+            Valores padrão
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+          <div className="space-y-2">
+            <Label htmlFor="member-fee">Mensalidade (R$)</Label>
+            <Input
+              id="member-fee"
+              inputMode="decimal"
+              className="min-h-11 font-semibold"
+              value={memberFeeInput}
+              onChange={(event) => setMemberFeeInput(event.target.value)}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="guest-fee">Convidado (R$)</Label>
+            <Input
+              id="guest-fee"
+              inputMode="decimal"
+              className="min-h-11 font-semibold"
+              value={guestFeeInput}
+              onChange={(event) => setGuestFeeInput(event.target.value)}
+            />
+          </div>
+          <Button
+            type="button"
+            className="min-h-11 self-end font-extrabold"
+            disabled={settingsMutation.isPending}
+            onClick={() => settingsMutation.mutate()}
+          >
+            Salvar
+          </Button>
+        </CardContent>
+      </Card>
+
+      <section className="mt-6">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+          <h2 className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+            Associados e sócios
+          </h2>
+          <Input
+            className="min-h-11 font-semibold md:max-w-xs"
+            placeholder="Buscar por nome"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {FILTERS.map((item) => (
+            <Button
+              key={item.id}
+              type="button"
+              variant={filter === item.id ? "default" : "outline"}
+              className="min-h-11 font-extrabold"
+              onClick={() => setFilter(item.id)}
             >
-              {eligibility.eligible ? "Elegível para jogar" : "Não elegível"}
-            </p>
-            <p className="mt-2 text-sm font-medium">{eligibility.reason}</p>
+              {item.label}
+            </Button>
+          ))}
+        </div>
+
+        <div className="mt-4 grid gap-3 md:grid-cols-2 lg:hidden">
+          {members.map((member) => (
+            <Card
+              key={member.userId}
+              className="cursor-pointer border-2 border-baba-blue/10"
+              onClick={() =>
+                router.push(`/financeiro/associados/${member.userId}`)
+              }
+            >
+              <CardContent className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="font-extrabold text-baba-ink">{member.name}</p>
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {ROLE_LABEL[member.role] ?? member.role}
+                  </p>
+                  <p className="mt-2 text-sm font-semibold">
+                    {member.status === FeeStatus.PAID
+                      ? formatBRL(member.amountCents)
+                      : member.amountCents != null
+                        ? `Previsto ${formatBRL(member.amountCents)}`
+                        : "Sem valor"}
+                  </p>
+                </div>
+                <div className="flex flex-col items-end gap-2">
+                  <Badge className={feeStatusClass(member.status)}>
+                    {FEE_STATUS_LABEL[member.status]}
+                  </Badge>
+                  {member.status !== FeeStatus.PAID && (
+                    <Button
+                      type="button"
+                      className="min-h-11 font-extrabold"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        setSelected(member);
+                      }}
+                    >
+                      Receber
+                    </Button>
+                  )}
+                </div>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        <div className="mt-4 hidden overflow-x-auto rounded-xl bg-card ring-1 ring-baba-blue/15 lg:block">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-secondary text-xs font-extrabold uppercase tracking-wide text-baba-blue">
+              <tr>
+                <th className="px-4 py-3">Nome</th>
+                <th className="px-4 py-3">Papel</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Valor</th>
+                <th className="px-4 py-3">Pagamento</th>
+                <th className="px-4 py-3">Ação</th>
+              </tr>
+            </thead>
+            <tbody>
+              {members.map((member) => (
+                <tr
+                  key={member.userId}
+                  className="border-t border-baba-blue/10 font-semibold"
+                >
+                  <td className="px-4 py-3">
+                    <Link
+                      href={`/financeiro/associados/${member.userId}`}
+                      className="font-extrabold text-baba-blue underline-offset-2 hover:underline"
+                    >
+                      {member.name}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3">
+                    {ROLE_LABEL[member.role] ?? member.role}
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge className={feeStatusClass(member.status)}>
+                      {FEE_STATUS_LABEL[member.status]}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3">{formatBRL(member.amountCents)}</td>
+                  <td className="px-4 py-3">
+                    {member.paidAt
+                      ? new Date(member.paidAt).toLocaleDateString("pt-BR")
+                      : "—"}
+                  </td>
+                  <td className="px-4 py-3">
+                    <Button
+                      type="button"
+                      className="min-h-11 font-extrabold"
+                      onClick={() => setSelected(member)}
+                    >
+                      {member.status === FeeStatus.PAID ? "Editar" : "Receber"}
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {members.length === 0 && !membersQuery.isLoading && (
+          <div className="mt-4">
+            <EmptyState
+              title="Nenhum associado neste filtro"
+              description="Ajuste a busca, o mês ou o status."
+            />
           </div>
         )}
+      </section>
 
-        <ul className="mt-4 space-y-2">
-          {(mineQuery.data?.fees ?? []).slice(0, 6).map((fee) => (
+      <section className="mt-8">
+        <h2 className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+          Convidados do mês
+        </h2>
+        <p className="mt-1 text-xs font-medium text-muted-foreground">
+          O pagamento é lançado na presença da partida. Aqui entra o fechamento
+          do mês.
+        </p>
+        <ul className="mt-3 space-y-2">
+          {guests.map((guest) => (
             <li
-              key={fee.id}
-              className="flex items-center justify-between rounded-md bg-[var(--baba-sand)] px-3 py-2 text-sm font-semibold"
+              key={guest.id}
+              className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-card px-3 py-3 ring-1 ring-baba-blue/15"
             >
-              <span>
-                {String(fee.month).padStart(2, "0")}/{fee.year}
-              </span>
-              <span>{fee.status}</span>
+              <div>
+                <p className="font-extrabold">{guest.guestName}</p>
+                <p className="text-xs font-semibold text-muted-foreground">
+                  {guest.matchTitle || "Baba"} ·{" "}
+                  {new Date(guest.matchStartsAt).toLocaleDateString("pt-BR")}
+                  {guest.broughtByName ? ` · levado por ${guest.broughtByName}` : ""}
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="text-sm font-bold">
+                  {guest.status === "EXEMPT"
+                    ? "Isento"
+                    : formatBRL(guest.amountCents)}
+                </span>
+                <Badge className={feeStatusClass(guest.status)}>
+                  {GUEST_FEE_STATUS_LABEL[guest.status]}
+                </Badge>
+                <Link
+                  href={`/partidas/${guest.matchId}`}
+                  className="text-xs font-extrabold text-baba-blue underline"
+                >
+                  Presença
+                </Link>
+              </div>
             </li>
           ))}
-          {(mineQuery.data?.fees?.length ?? 0) === 0 && (
-            <li className="text-sm text-[var(--baba-ink)]/70">
-              Nenhuma mensalidade registrada ainda.
+          {guests.length === 0 && !guestsQuery.isLoading && (
+            <li>
+              <EmptyState
+                title="Nenhum convidado neste mês"
+                description="Quando houver convidados nas partidas, as taxas aparecem aqui."
+              />
             </li>
           )}
         </ul>
       </section>
 
-      {isDiretoria && (
-        <>
-          <section className="mt-6 rounded-xl border-2 border-[var(--baba-yellow)] bg-white p-4">
-            <h2 className="text-sm font-extrabold uppercase tracking-wide text-[var(--baba-blue)]">
-              Atenção — inadimplentes / pendentes
-            </h2>
-            <p className="mt-1 text-xs font-medium text-[var(--baba-ink)]/70">
-              Associados e sócios-torcedores sem mensalidade paga nesta
-              competência.
-            </p>
-            <ul className="mt-4 space-y-2">
-              {(overdueQuery.data ?? []).map((fee) => (
-                <li
-                  key={fee.id}
-                  className="flex flex-wrap items-center justify-between gap-2 rounded-md bg-red-50 px-3 py-2 text-sm font-semibold"
-                >
-                  <span>{fee.userName ?? fee.userId}</span>
-                  <button
-                    type="button"
-                    className="rounded-md bg-[var(--baba-blue)] px-3 py-1.5 text-xs font-bold text-white"
-                    onClick={() => markPaidMutation.mutate(fee.userId)}
-                  >
-                    Marcar pago
-                  </button>
-                </li>
-              ))}
-              {(overdueQuery.data?.length ?? 0) === 0 &&
-                !overdueQuery.isLoading && (
-                  <li className="text-sm font-medium text-emerald-800">
-                    Ninguém pendente nesta competência.
-                  </li>
-                )}
-            </ul>
-          </section>
-
-          <section className="mt-6 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
-            <h2 className="text-sm font-extrabold uppercase tracking-wide text-[var(--baba-blue)]">
-              Registrar pagamento
-            </h2>
-            <div className="mt-3 flex flex-col gap-3 sm:flex-row">
-              <Select
-                items={(usersQuery.data ?? [])
-                  .filter((u) =>
-                    ["ASSOCIADO", "SOCIO_TORCEDOR"].includes(u.role),
-                  )
-                  .map((u) => ({ value: u.id, label: u.name }))}
-                value={selectedUserId || null}
-                onValueChange={(value) =>
-                  setSelectedUserId(typeof value === "string" ? value : "")
-                }
-              >
-                <SelectTrigger className="min-h-10 w-full flex-1 font-semibold">
-                  <SelectValue placeholder="Selecione o associado" />
-                </SelectTrigger>
-                <SelectContent alignItemWithTrigger={false}>
-                  {(usersQuery.data ?? [])
-                    .filter((u) =>
-                      ["ASSOCIADO", "SOCIO_TORCEDOR"].includes(u.role),
-                    )
-                    .map((u) => (
-                      <SelectItem key={u.id} value={u.id}>
-                        {u.name}
-                      </SelectItem>
-                    ))}
-                </SelectContent>
-              </Select>
-              <button
-                type="button"
-                disabled={!selectedUserId || markPaidMutation.isPending}
-                className="rounded-md bg-[var(--baba-yellow)] px-4 py-2 text-sm font-extrabold text-[var(--baba-blue-deep)] disabled:opacity-50"
-                onClick={() => markPaidMutation.mutate(selectedUserId)}
-              >
-                Marcar pago
-              </button>
-            </div>
-          </section>
-        </>
-      )}
+      <FeePaymentSheet
+        open={Boolean(selected)}
+        onOpenChange={(open) => {
+          if (!open) setSelected(null);
+        }}
+        title={selected ? `Lançar ${selected.name}` : "Lançar mensalidade"}
+        description={competenceLabel(year, month)}
+        defaultAmountCents={settings?.memberFeeCents ?? null}
+        initialStatus={selected?.status ?? "PAID"}
+        initialAmountCents={selected?.amountCents}
+        initialPaidAt={selected?.paidAt}
+        initialNotes={selected?.notes}
+        pending={payMutation.isPending}
+        onSubmit={(values) => {
+          if (!selected) return;
+          payMutation.mutate({ userId: selected.userId, ...values });
+        }}
+      />
     </AppShell>
+  );
+}
+
+function SummaryCard({
+  label,
+  value,
+  hint,
+}: {
+  label: string;
+  value: string;
+  hint?: string;
+}) {
+  return (
+    <Card className="border-2 border-baba-blue/10">
+      <CardContent>
+        <p className="text-xs font-extrabold uppercase tracking-wide text-baba-blue">
+          {label}
+        </p>
+        <p className="mt-1 font-[family-name:var(--font-display)] text-2xl font-extrabold text-baba-ink">
+          {value}
+        </p>
+        {hint && (
+          <p className="mt-1 text-xs font-semibold text-muted-foreground">
+            {hint}
+          </p>
+        )}
+      </CardContent>
+    </Card>
   );
 }

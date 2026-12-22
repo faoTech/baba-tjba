@@ -32,6 +32,72 @@ export type PublicFee = {
   year: number;
   month: number;
   status: "PAID" | "PENDING" | "OVERDUE";
+  amountCents: number | null;
+  paidAt: string | null;
+  notes: string | null;
+};
+
+export type FinanceSettings = {
+  memberFeeCents: number;
+  guestFeeCents: number;
+  updatedAt: string | null;
+};
+
+export type FinanceMemberRow = {
+  userId: string;
+  name: string;
+  role: string;
+  phone: string;
+  feeId: string | null;
+  year: number;
+  month: number;
+  status: "PAID" | "PENDING" | "OVERDUE";
+  amountCents: number | null;
+  paidAt: string | null;
+  notes: string | null;
+  eligible: boolean;
+  eligibilityReason: string;
+};
+
+export type FinanceSummary = {
+  year: number;
+  month: number;
+  membersTotal: number;
+  membersPaid: number;
+  membersPending: number;
+  membersOverdue: number;
+  membersReceivedCents: number;
+  membersPaidWithoutAmount: number;
+  guestsTotal: number;
+  guestsPaid: number;
+  guestsPending: number;
+  guestsExempt: number;
+  guestsReceivedCents: number;
+  totalReceivedCents: number;
+};
+
+export type FinanceMemberDetail = {
+  userId: string;
+  name: string;
+  role: string;
+  phone: string;
+  active: boolean;
+  eligibility: EligibilityResult;
+  year: number;
+  months: PublicFee[];
+};
+
+export type PublicGuestFee = {
+  id: string;
+  attendanceId: string;
+  matchId: string;
+  matchTitle: string | null;
+  matchStartsAt: string;
+  guestId: string;
+  guestName: string;
+  broughtByName: string | null;
+  status: "PENDING" | "PAID" | "EXEMPT";
+  amountCents: number | null;
   paidAt: string | null;
   notes: string | null;
 };
@@ -168,6 +234,8 @@ export async function apiUpsertFee(
     year: number;
     month: number;
     status: "PAID" | "PENDING" | "OVERDUE";
+    amountCents?: number;
+    paidAt?: string;
     notes?: string;
   },
 ): Promise<PublicFee> {
@@ -176,6 +244,66 @@ export async function apiUpsertFee(
     token,
     body: JSON.stringify(body),
   });
+}
+
+export async function apiFinanceSettings(
+  token: string,
+): Promise<FinanceSettings> {
+  return request("/finance/settings", { token });
+}
+
+export async function apiUpdateFinanceSettings(
+  token: string,
+  body: { memberFeeCents: number; guestFeeCents: number },
+): Promise<FinanceSettings> {
+  return request("/finance/settings", {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiFinanceSummary(
+  token: string,
+  year: number,
+  month: number,
+): Promise<FinanceSummary> {
+  return request(`/finance/summary?year=${year}&month=${month}`, { token });
+}
+
+export async function apiFinanceMembers(
+  token: string,
+  params: {
+    year: number;
+    month: number;
+    q?: string;
+    status?: "PAID" | "PENDING" | "OVERDUE";
+  },
+): Promise<FinanceMemberRow[]> {
+  const q = new URLSearchParams({
+    year: String(params.year),
+    month: String(params.month),
+  });
+  if (params.q) q.set("q", params.q);
+  if (params.status) q.set("status", params.status);
+  return request(`/finance/members?${q.toString()}`, { token });
+}
+
+export async function apiFinanceMemberDetail(
+  token: string,
+  userId: string,
+  year?: number,
+): Promise<FinanceMemberDetail> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/finance/members/${userId}${qs}`, { token });
+}
+
+export async function apiFinanceGuestFees(
+  token: string,
+  year: number,
+  month: number,
+): Promise<PublicGuestFee[]> {
+  return request(`/finance/guest-fees?year=${year}&month=${month}`, { token });
 }
 
 export type PublicMatch = {
@@ -216,6 +344,9 @@ export type PublicAttendance = {
   guestName: string | null;
   broughtByUserId: string | null;
   broughtByName: string | null;
+  guestFeeStatus: "PENDING" | "PAID" | "EXEMPT" | null;
+  guestFeeAmountCents: number | null;
+  guestFeePaidAt: string | null;
 };
 
 export async function apiListMatches(token: string): Promise<PublicMatch[]> {
@@ -336,6 +467,24 @@ export async function apiRemoveAttendance(
   return request(`/matches/${matchId}/attendance/${attendanceId}`, {
     method: "DELETE",
     token,
+  });
+}
+
+export async function apiUpdateGuestFee(
+  token: string,
+  matchId: string,
+  attendanceId: string,
+  body: {
+    status: "PENDING" | "PAID" | "EXEMPT";
+    amountCents?: number;
+    paidAt?: string;
+    notes?: string;
+  },
+): Promise<PublicGuestFee> {
+  return request(`/matches/${matchId}/attendance/${attendanceId}/guest-fee`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(body),
   });
 }
 

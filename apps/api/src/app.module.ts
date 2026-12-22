@@ -10,6 +10,8 @@ import { VotingSession } from './awards/entities/voting-session.entity';
 import { AwardsModule } from './awards/awards.module';
 import { BaviEdition } from './bavi/entities/bavi-edition.entity';
 import { BaviModule } from './bavi/bavi.module';
+import { FinanceSettings } from './finance/entities/finance-settings.entity';
+import { GuestFee } from './finance/entities/guest-fee.entity';
 import { MembershipFee } from './finance/entities/membership-fee.entity';
 import { FinanceModule } from './finance/finance.module';
 import { HealthController } from './health/health.controller';
@@ -44,6 +46,8 @@ import { UsersModule } from './users/users.module';
           User,
           PlayerProfile,
           MembershipFee,
+          FinanceSettings,
+          GuestFee,
           Season,
           Match,
           Guest,

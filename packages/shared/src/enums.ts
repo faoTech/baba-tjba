@@ -37,6 +37,12 @@ export enum FeeStatus {
   OVERDUE = 'OVERDUE',
 }
 
+export enum GuestFeeStatus {
+  PENDING = 'PENDING',
+  PAID = 'PAID',
+  EXEMPT = 'EXEMPT',
+}
+
 export enum MatchEventType {
   GOAL = 'GOAL',
   ASSIST = 'ASSIST',
