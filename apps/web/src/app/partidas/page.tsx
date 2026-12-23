@@ -1,6 +1,6 @@
 "use client";
 
-import { MatchType } from "@baba-tjba/shared";
+import { MatchType, matchStatusLabel } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -163,7 +163,7 @@ export default function PartidasPage() {
                     </p>
                   </div>
                   <Badge className="bg-baba-blue font-extrabold text-white">
-                    {match.status}
+                    {matchStatusLabel(match.status)}
                   </Badge>
                 </CardContent>
               </Card>

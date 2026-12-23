@@ -1,6 +1,6 @@
 "use client";
 
-import { MatchType } from "@baba-tjba/shared";
+import { MatchType, matchStatusLabel } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useState } from "react";
@@ -194,7 +194,7 @@ export default function BaviPage() {
                 className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--baba-sand)] px-3 py-2 text-sm font-semibold"
               >
                 <span>
-                  {m.title} · {m.status}
+                  {m.title} · {matchStatusLabel(m.status)}
                 </span>
                 <button
                   type="button"

@@ -22,6 +22,15 @@ export class PlayerProfile {
   @JoinColumn({ name: 'user_id' })
   user!: User;
 
+  @Column({ type: 'varchar', length: 40, nullable: true })
+  nickname!: string | null;
+
+  @Column({ name: 'shirt_number', type: 'int', nullable: true })
+  shirtNumber!: number | null;
+
+  @Column({ name: 'bavi_shirt_number', type: 'int', nullable: true })
+  baviShirtNumber!: number | null;
+
   @Column({ type: 'simple-json', default: [] })
   positions!: PlayerPosition[];
 

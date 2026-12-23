@@ -51,12 +51,18 @@ export class UsersController {
     description: 'Lista resumida para votos/escalação (autenticados)',
   })
   async directory(): Promise<
-    Array<{ id: string; name: string; role: UserRole }>
+    Array<{ id: string; name: string; role: UserRole; positions: string[] }>
   > {
-    const users = await this.usersService.list();
-    return users
-      .filter((u) => u.active)
-      .map((u) => ({ id: u.id, name: u.name, role: u.role }));
+    const users = (await this.usersService.list()).filter((u) => u.active);
+    const positions = await this.profilesService.positionsByUserIds(
+      users.map((u) => u.id),
+    );
+    return users.map((u) => ({
+      id: u.id,
+      name: u.name,
+      role: u.role,
+      positions: positions.get(u.id) ?? [],
+    }));
   }
 
   @Get('me')

@@ -66,6 +66,7 @@ export enum PlayerPosition {
 export enum AwardCategory {
   BEST_PLAYER = 'BEST_PLAYER',
   BEST_CAPTAIN = 'BEST_CAPTAIN',
+  BEST_XI = 'BEST_XI',
   TOP_SCORER = 'TOP_SCORER',
   TOP_ASSIST = 'TOP_ASSIST',
 }

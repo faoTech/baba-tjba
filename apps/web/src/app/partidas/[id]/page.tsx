@@ -1,5 +1,6 @@
 "use client";
 
+import { matchStatusLabel } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
@@ -267,7 +268,11 @@ export default function PartidaDetailPage() {
             description={`${new Date(match.startsAt).toLocaleString("pt-BR")} · ${match.location}`}
           />
           <p className="mt-1 text-xs font-medium text-muted-foreground">
-            Status <strong className="text-baba-ink">{match.status}</strong> ·{" "}
+            Status{" "}
+            <strong className="text-baba-ink">
+              {matchStatusLabel(match.status)}
+            </strong>{" "}
+            ·{" "}
             {match.playersPerSide}x{match.playersPerSide} · {match.tactic}
           </p>
           {(match.blueCaptainName || match.yellowCaptainName) && (

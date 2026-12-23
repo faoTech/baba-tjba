@@ -61,7 +61,23 @@ export const updateUserSchema = z.object({
 
 export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 
+const shirtNumberSchema = z
+  .number()
+  .int('Número da camisa deve ser inteiro')
+  .min(1, 'Número da camisa deve ser entre 1 e 99')
+  .max(99, 'Número da camisa deve ser entre 1 e 99')
+  .nullable()
+  .optional();
+
 export const updatePlayerProfileSchema = z.object({
+  nickname: z
+    .string()
+    .trim()
+    .max(40, 'Apelido deve ter no máximo 40 caracteres')
+    .nullable()
+    .optional(),
+  shirtNumber: shirtNumberSchema,
+  baviShirtNumber: shirtNumberSchema,
   positions: z
     .array(z.nativeEnum(PlayerPosition))
     .max(3, 'No máximo 3 posições')

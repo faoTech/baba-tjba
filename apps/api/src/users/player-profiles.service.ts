@@ -8,6 +8,9 @@ import { PlayerProfile } from './entities/player-profile.entity';
 export type PublicPlayerProfile = {
   id: string;
   userId: string;
+  nickname: string | null;
+  shirtNumber: number | null;
+  baviShirtNumber: number | null;
   positions: PlayerPosition[];
   heartTeam: HeartTeam | null;
   createdAt: Date;
@@ -25,6 +28,9 @@ export class PlayerProfilesService {
     return {
       id: profile.id,
       userId: profile.userId,
+      nickname: profile.nickname,
+      shirtNumber: profile.shirtNumber,
+      baviShirtNumber: profile.baviShirtNumber,
       positions: profile.positions ?? [],
       heartTeam: profile.heartTeam,
       createdAt: profile.createdAt,
@@ -37,6 +43,9 @@ export class PlayerProfilesService {
     if (!profile) {
       profile = this.profilesRepo.create({
         userId,
+        nickname: null,
+        shirtNumber: null,
+        baviShirtNumber: null,
         positions: [],
         heartTeam: null,
       });
@@ -70,6 +79,16 @@ export class PlayerProfilesService {
     dto: UpdatePlayerProfileDto,
   ): Promise<PublicPlayerProfile> {
     const profile = await this.ensureForUser(userId);
+    if (dto.nickname !== undefined) {
+      const nickname = dto.nickname?.trim() ?? '';
+      profile.nickname = nickname ? nickname : null;
+    }
+    if (dto.shirtNumber !== undefined) {
+      profile.shirtNumber = dto.shirtNumber;
+    }
+    if (dto.baviShirtNumber !== undefined) {
+      profile.baviShirtNumber = dto.baviShirtNumber;
+    }
     if (dto.positions !== undefined) {
       profile.positions = dto.positions;
     }

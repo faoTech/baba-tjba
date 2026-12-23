@@ -9,6 +9,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { ApiError, apiGetMyProfile, apiUpdateMyProfile } from "@/lib/api";
 
@@ -25,9 +27,26 @@ const POSITION_LABELS: Record<string, string> = {
   ST: "Atacante",
 };
 
+const HEART_TEAM_LABEL: Record<string, string> = {
+  BAHIA: "Bahia",
+  VITORIA: "Vitória",
+};
+
+function parseOptionalShirt(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (!/^\d{1,2}$/.test(trimmed)) {
+    throw new Error("Número da camisa deve ser entre 1 e 99");
+  }
+  return Number(trimmed);
+}
+
 export default function PerfilPage() {
-  const { ready, accessToken } = useRequireAuth();
+  const { ready, accessToken, user } = useRequireAuth();
   const queryClient = useQueryClient();
+  const [nickname, setNickname] = useState("");
+  const [shirtNumber, setShirtNumber] = useState("");
+  const [baviShirtNumber, setBaviShirtNumber] = useState("");
   const [positions, setPositions] = useState<string[]>([]);
   const [heartTeam, setHeartTeam] = useState<string | null>(null);
 
@@ -39,6 +58,17 @@ export default function PerfilPage() {
 
   useEffect(() => {
     if (profileQuery.data) {
+      setNickname(profileQuery.data.nickname ?? "");
+      setShirtNumber(
+        profileQuery.data.shirtNumber != null
+          ? String(profileQuery.data.shirtNumber)
+          : "",
+      );
+      setBaviShirtNumber(
+        profileQuery.data.baviShirtNumber != null
+          ? String(profileQuery.data.baviShirtNumber)
+          : "",
+      );
       setPositions(profileQuery.data.positions);
       setHeartTeam(profileQuery.data.heartTeam);
     }
@@ -46,11 +76,19 @@ export default function PerfilPage() {
 
   const saveMutation = useMutation({
     mutationFn: () => {
-      const parsed = updatePlayerProfileSchema.parse({
+      const parsed = updatePlayerProfileSchema.safeParse({
+        nickname: nickname.trim() ? nickname.trim() : null,
+        shirtNumber: parseOptionalShirt(shirtNumber),
+        baviShirtNumber: parseOptionalShirt(baviShirtNumber),
         positions,
         heartTeam,
       });
-      return apiUpdateMyProfile(accessToken!, parsed);
+      if (!parsed.success) {
+        throw new Error(
+          parsed.error.issues[0]?.message ?? "Dados do perfil inválidos",
+        );
+      }
+      return apiUpdateMyProfile(accessToken!, parsed.data);
     },
     onSuccess: () => {
       toast.success("Perfil atualizado");
@@ -58,7 +96,11 @@ export default function PerfilPage() {
     },
     onError: (error) => {
       toast.error(
-        error instanceof ApiError ? error.message : "Falha ao salvar perfil",
+        error instanceof ApiError
+          ? error.message
+          : error instanceof Error
+            ? error.message
+            : "Falha ao salvar perfil",
       );
     },
   });
@@ -82,16 +124,85 @@ export default function PerfilPage() {
     );
   }
 
+  const baviTeamLabel = heartTeam
+    ? (HEART_TEAM_LABEL[heartTeam] ?? "BaVi")
+    : "BaVi";
+
   return (
     <AppShell>
       <h1 className="font-[family-name:var(--font-display)] text-3xl font-extrabold text-[var(--baba-blue)]">
         Meu perfil
       </h1>
       <p className="mt-1 text-sm font-medium text-[var(--baba-ink)]/80">
-        Até 3 posições e time do coração (BaVi).
+        Nome, apelido, camisa do Baba e camisa do BaVi.
       </p>
 
       <section className="mt-6 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
+        <h2 className="mb-3 text-sm font-extrabold uppercase tracking-wide text-[var(--baba-blue)]">
+          Identificação
+        </h2>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label htmlFor="perfil-nome" className="font-bold text-[var(--baba-ink)]">
+              Nome
+            </Label>
+            <p
+              id="perfil-nome"
+              className="rounded-lg bg-[var(--baba-sand)] px-3 py-2 text-base font-extrabold text-[var(--baba-blue)]"
+            >
+              {user?.name}
+            </p>
+          </div>
+          <div className="grid gap-1.5">
+            <Label htmlFor="perfil-apelido" className="font-bold text-[var(--baba-ink)]">
+              Apelido
+            </Label>
+            <Input
+              id="perfil-apelido"
+              value={nickname}
+              maxLength={40}
+              placeholder="Como te chamam no Baba"
+              onChange={(event) => setNickname(event.target.value)}
+            />
+          </div>
+          <div className="grid gap-1.5">
+            <Label
+              htmlFor="perfil-camisa-baba"
+              className="font-bold text-[var(--baba-ink)]"
+            >
+              Número da camisa do Baba
+            </Label>
+            <Input
+              id="perfil-camisa-baba"
+              inputMode="numeric"
+              value={shirtNumber}
+              placeholder="1 a 99"
+              onChange={(event) => setShirtNumber(event.target.value)}
+            />
+          </div>
+          <div className="grid gap-1.5 sm:col-span-2">
+            <Label
+              htmlFor="perfil-camisa-bavi"
+              className="font-bold text-[var(--baba-ink)]"
+            >
+              Número da camisa do BaVi ({baviTeamLabel})
+            </Label>
+            <Input
+              id="perfil-camisa-bavi"
+              inputMode="numeric"
+              value={baviShirtNumber}
+              placeholder={
+                heartTeam
+                  ? `Número do ${baviTeamLabel}`
+                  : "Escolha o time do coração abaixo"
+              }
+              onChange={(event) => setBaviShirtNumber(event.target.value)}
+            />
+          </div>
+        </div>
+      </section>
+
+      <section className="mt-4 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
         <h2 className="mb-3 text-sm font-extrabold uppercase tracking-wide text-[var(--baba-blue)]">
           Posições
         </h2>

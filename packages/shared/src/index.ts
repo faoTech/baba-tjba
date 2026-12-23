@@ -62,6 +62,22 @@ export {
   POSITION_LABELS_PT,
 } from './position-fit';
 
+export {
+  MATCH_STATUS_LABELS_PT,
+  VOTING_STATUS_LABELS_PT,
+  matchStatusLabel,
+  votingStatusLabel,
+} from './status-labels';
+
+export {
+  BEST_XI_SLOTS,
+  BEST_XI_SLOT_LABELS,
+  isBestXiSlot,
+  bestXiSlotLabel,
+} from './best-xi';
+
+export type { BestXiSlot } from './best-xi';
+
 export type { PositionFitLevel } from './position-fit';
 
 export type LineupPhase = 'TACTICS' | 'DRAFT' | 'READY';

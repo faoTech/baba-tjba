@@ -12,7 +12,7 @@ import { User } from '../../users/entities/user.entity';
 import { VotingSession } from './voting-session.entity';
 
 @Entity('award_votes')
-@Unique(['sessionId', 'voterId', 'category'])
+@Unique(['sessionId', 'voterId', 'category', 'slot'])
 export class AwardVote {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -35,6 +35,9 @@ export class AwardVote {
 
   @Column({ type: 'enum', enum: AwardCategory })
   category!: AwardCategory;
+
+  @Column({ type: 'varchar', length: 8, default: '' })
+  slot!: string;
 
   @Column({ name: 'nominee_user_id', type: 'uuid' })
   nomineeUserId!: string;

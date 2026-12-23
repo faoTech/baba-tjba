@@ -12,7 +12,7 @@ import { Season } from '../../matches/entities/season.entity';
 import { User } from '../../users/entities/user.entity';
 
 @Entity('season_awards')
-@Unique(['seasonId', 'category'])
+@Unique(['seasonId', 'category', 'slot'])
 export class SeasonAward {
   @PrimaryGeneratedColumn('uuid')
   id!: string;
@@ -26,6 +26,9 @@ export class SeasonAward {
 
   @Column({ type: 'enum', enum: AwardCategory })
   category!: AwardCategory;
+
+  @Column({ type: 'varchar', length: 8, default: '' })
+  slot!: string;
 
   @Column({ name: 'user_id', type: 'uuid' })
   userId!: string;

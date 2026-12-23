@@ -1,5 +1,6 @@
 "use client";
 
+import { useQuery } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { LogOutIcon, UserIcon } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -13,7 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { PERFIL_PATH } from "@/lib/nav-config";
-import type { PublicUser } from "@/lib/api";
+import { apiGetMyProfile, type PublicUser } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth-store";
 
 function initials(name: string): string {
@@ -23,9 +24,28 @@ function initials(name: string): string {
   return `${parts[0]![0]}${parts[parts.length - 1]![0]}`.toUpperCase();
 }
 
+const HEART_TEAM_LABEL: Record<string, string> = {
+  BAHIA: "Bahia",
+  VITORIA: "Vitória",
+};
+
+function shirtLabel(value: number | null | undefined): string {
+  return value != null ? String(value) : "—";
+}
+
 export function UserMenu({ user }: { user: PublicUser }) {
   const router = useRouter();
+  const accessToken = useAuthStore((s) => s.accessToken);
   const clearSession = useAuthStore((s) => s.clearSession);
+  const profileQuery = useQuery({
+    queryKey: ["my-profile"],
+    enabled: Boolean(accessToken),
+    queryFn: () => apiGetMyProfile(accessToken!),
+  });
+  const profile = profileQuery.data;
+  const baviTeam = profile?.heartTeam
+    ? (HEART_TEAM_LABEL[profile.heartTeam] ?? "BaVi")
+    : "BaVi";
 
   return (
     <DropdownMenu>
@@ -46,13 +66,20 @@ export function UserMenu({ user }: { user: PublicUser }) {
           </AvatarFallback>
         </Avatar>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={8} className="w-56">
+      <DropdownMenuContent
+        align="end"
+        sideOffset={8}
+        className="w-64 min-w-64 max-h-none overflow-y-visible"
+      >
         <DropdownMenuLabel className="font-extrabold text-baba-blue">
           {user.name}
         </DropdownMenuLabel>
-        <p className="px-2 pb-1 text-xs font-semibold text-muted-foreground">
-          {user.role}
-        </p>
+        <div className="grid gap-0.5 px-2 pb-1 text-xs font-semibold text-muted-foreground">
+          <p>Apelido: {profile?.nickname?.trim() || "—"}</p>
+          <p>Camisa Baba: {shirtLabel(profile?.shirtNumber)}</p>
+          <p>{`Camisa ${baviTeam}: ${shirtLabel(profile?.baviShirtNumber)}`}</p>
+          <p>{user.role}</p>
+        </div>
         <DropdownMenuSeparator />
         <DropdownMenuItem
           className="min-h-10 cursor-pointer gap-2 font-bold text-baba-ink"

@@ -1,13 +1,14 @@
 import {
   AwardCategory,
   AwardSource,
+  BEST_XI_SLOTS,
   UserRole,
   VotingStatus,
+  isBestXiSlot,
 } from '@baba-tjba/shared';
 import {
   BadRequestException,
   Injectable,
-  NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -22,6 +23,7 @@ import { VotingSession } from './entities/voting-session.entity';
 const VOTE_CATEGORIES = [
   AwardCategory.BEST_PLAYER,
   AwardCategory.BEST_CAPTAIN,
+  AwardCategory.BEST_XI,
 ] as const;
 
 @Injectable()
@@ -72,9 +74,11 @@ export class AwardsService {
         seasonId: session.seasonId,
       },
       voteCategories: VOTE_CATEGORIES,
+      xiSlots: BEST_XI_SLOTS,
       awards: awards.map((a) => ({
         id: a.id,
         category: a.category,
+        slot: a.slot || null,
         userId: a.userId,
         userName: a.user?.name ?? '',
         source: a.source,
@@ -99,9 +103,16 @@ export class AwardsService {
   async castVote(year: number, voterId: string, dto: CastVoteDto) {
     if (
       dto.category !== AwardCategory.BEST_PLAYER &&
-      dto.category !== AwardCategory.BEST_CAPTAIN
+      dto.category !== AwardCategory.BEST_CAPTAIN &&
+      dto.category !== AwardCategory.BEST_XI
     ) {
       throw new BadRequestException('Categoria não é de votação');
+    }
+
+    const slot =
+      dto.category === AwardCategory.BEST_XI ? (dto.slot ?? '').trim() : '';
+    if (dto.category === AwardCategory.BEST_XI && !isBestXiSlot(slot)) {
+      throw new BadRequestException('Posição inválida para o melhor onze');
     }
 
     const session = await this.getOrCreateSession(year);
@@ -120,11 +131,30 @@ export class AwardsService {
 
     await this.usersService.findById(dto.nomineeUserId);
 
+    if (dto.category === AwardCategory.BEST_XI) {
+      const otherXiVotes = await this.votesRepo.find({
+        where: {
+          sessionId: session.id,
+          voterId,
+          category: AwardCategory.BEST_XI,
+        },
+      });
+      const usedElsewhere = otherXiVotes.some(
+        (v) => v.slot !== slot && v.nomineeUserId === dto.nomineeUserId,
+      );
+      if (usedElsewhere) {
+        throw new BadRequestException(
+          'Este jogador já foi escolhido em outra posição do onze',
+        );
+      }
+    }
+
     let vote = await this.votesRepo.findOne({
       where: {
         sessionId: session.id,
         voterId,
         category: dto.category,
+        slot,
       },
     });
 
@@ -135,6 +165,7 @@ export class AwardsService {
         sessionId: session.id,
         voterId,
         category: dto.category,
+        slot,
         nomineeUserId: dto.nomineeUserId,
       });
     }
@@ -150,6 +181,7 @@ export class AwardsService {
     });
     return votes.map((v) => ({
       category: v.category,
+      slot: v.slot || null,
       nomineeUserId: v.nomineeUserId,
       nomineeName: v.nominee?.name ?? '',
     }));
@@ -162,41 +194,20 @@ export class AwardsService {
       await this.sessionsRepo.save(session);
     }
 
-    // Clear previous awards for season
     await this.awardsRepo.delete({ seasonId: session.seasonId });
 
-    // Vote winners
-    for (const category of VOTE_CATEGORIES) {
-      const votes = await this.votesRepo.find({
-        where: { sessionId: session.id, category },
-      });
-      const tally = new Map<string, number>();
-      for (const v of votes) {
-        tally.set(v.nomineeUserId, (tally.get(v.nomineeUserId) ?? 0) + 1);
-      }
-      let winnerId: string | null = null;
-      let max = 0;
-      for (const [userId, count] of tally) {
-        if (count > max) {
-          max = count;
-          winnerId = userId;
-        }
-      }
-      if (winnerId) {
-        await this.awardsRepo.save(
-          this.awardsRepo.create({
-            seasonId: session.seasonId,
-            category,
-            userId: winnerId,
-            source: AwardSource.VOTE,
-            votesCount: max,
-            statsValue: null,
-          }),
-        );
-      }
-    }
+    await this.publishVoteWinner(
+      session,
+      AwardCategory.BEST_PLAYER,
+      '',
+    );
+    await this.publishVoteWinner(
+      session,
+      AwardCategory.BEST_CAPTAIN,
+      '',
+    );
+    await this.publishBestXi(session);
 
-    // Objective awards from rankings
     const rankings = await this.rankingsService.overview(year);
     const topScorer = rankings.goals.find((g) => !g.isGuest && g.userId);
     if (topScorer?.userId) {
@@ -204,6 +215,7 @@ export class AwardsService {
         this.awardsRepo.create({
           seasonId: session.seasonId,
           category: AwardCategory.TOP_SCORER,
+          slot: '',
           userId: topScorer.userId,
           source: AwardSource.STATS,
           votesCount: 0,
@@ -217,6 +229,7 @@ export class AwardsService {
         this.awardsRepo.create({
           seasonId: session.seasonId,
           category: AwardCategory.TOP_ASSIST,
+          slot: '',
           userId: topAssist.userId,
           source: AwardSource.STATS,
           votesCount: 0,
@@ -226,5 +239,56 @@ export class AwardsService {
     }
 
     return this.getSession(year);
+  }
+
+  private async publishVoteWinner(
+    session: VotingSession,
+    category: AwardCategory,
+    slot: string,
+    excludedUserIds: Set<string> = new Set(),
+  ): Promise<string | null> {
+    const votes = await this.votesRepo.find({
+      where: { sessionId: session.id, category, slot },
+    });
+    const tally = new Map<string, number>();
+    for (const v of votes) {
+      if (excludedUserIds.has(v.nomineeUserId)) continue;
+      tally.set(v.nomineeUserId, (tally.get(v.nomineeUserId) ?? 0) + 1);
+    }
+    let winnerId: string | null = null;
+    let max = 0;
+    for (const [userId, count] of tally) {
+      if (count > max) {
+        max = count;
+        winnerId = userId;
+      }
+    }
+    if (!winnerId) return null;
+
+    await this.awardsRepo.save(
+      this.awardsRepo.create({
+        seasonId: session.seasonId,
+        category,
+        slot,
+        userId: winnerId,
+        source: AwardSource.VOTE,
+        votesCount: max,
+        statsValue: null,
+      }),
+    );
+    return winnerId;
+  }
+
+  private async publishBestXi(session: VotingSession): Promise<void> {
+    const used = new Set<string>();
+    for (const slot of BEST_XI_SLOTS) {
+      const winnerId = await this.publishVoteWinner(
+        session,
+        AwardCategory.BEST_XI,
+        slot,
+        used,
+      );
+      if (winnerId) used.add(winnerId);
+    }
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { MatchEventType } from "@baba-tjba/shared";
+import { MatchEventType, matchStatusLabel } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
@@ -187,7 +187,7 @@ export default function JogoPage() {
 
       <div className="mt-4 rounded-2xl bg-[var(--baba-blue)] p-6 text-center text-white shadow-lg">
         <p className="text-xs font-bold uppercase tracking-widest text-[var(--baba-yellow)]">
-          {board?.status ?? "…"} · Placar
+          {board?.status ? matchStatusLabel(board.status) : "…"} · Placar
         </p>
         <div className="mt-3 flex items-center justify-center gap-6 font-[family-name:var(--font-display)] text-5xl font-extrabold">
           <div>

@@ -4,11 +4,39 @@ import {
   ArrayMaxSize,
   IsArray,
   IsEnum,
+  IsInt,
   IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
   ValidateIf,
 } from 'class-validator';
 
 export class UpdatePlayerProfileDto {
+  @ApiPropertyOptional({ nullable: true, maxLength: 40 })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsString()
+  @MaxLength(40)
+  nickname?: string | null;
+
+  @ApiPropertyOptional({ nullable: true, minimum: 1, maximum: 99 })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  shirtNumber?: number | null;
+
+  @ApiPropertyOptional({ nullable: true, minimum: 1, maximum: 99 })
+  @IsOptional()
+  @ValidateIf((_, value) => value !== null)
+  @IsInt()
+  @Min(1)
+  @Max(99)
+  baviShirtNumber?: number | null;
+
   @ApiPropertyOptional({
     enum: PlayerPosition,
     isArray: true,

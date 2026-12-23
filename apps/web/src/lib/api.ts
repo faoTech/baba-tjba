@@ -19,6 +19,9 @@ export type AuthResponse = {
 export type PlayerProfile = {
   id: string;
   userId: string;
+  nickname: string | null;
+  shirtNumber: number | null;
+  baviShirtNumber: number | null;
   positions: string[];
   heartTeam: "BAHIA" | "VITORIA" | null;
   createdAt: string;
@@ -189,7 +192,13 @@ export async function apiGetMyProfile(
 
 export async function apiUpdateMyProfile(
   token: string,
-  body: { positions?: string[]; heartTeam?: string | null },
+  body: {
+    nickname?: string | null;
+    shirtNumber?: number | null;
+    baviShirtNumber?: number | null;
+    positions?: string[];
+    heartTeam?: string | null;
+  },
 ): Promise<PlayerProfile> {
   return request("/users/me/profile", {
     method: "PATCH",
@@ -223,7 +232,9 @@ export async function apiListUsers(token: string): Promise<PublicUser[]> {
 
 export async function apiUserDirectory(
   token: string,
-): Promise<Array<{ id: string; name: string; role: string }>> {
+): Promise<
+  Array<{ id: string; name: string; role: string; positions: string[] }>
+> {
   return request("/users/directory", { token });
 }
 
@@ -729,9 +740,11 @@ export type AwardsSession = {
     seasonId: string;
   };
   voteCategories: string[];
+  xiSlots: string[];
   awards: Array<{
     id: string;
     category: string;
+    slot: string | null;
     userId: string;
     userName: string;
     source: string;
@@ -789,7 +802,7 @@ export async function apiAwardsPublish(
 
 export async function apiCastVote(
   token: string,
-  body: { category: string; nomineeUserId: string },
+  body: { category: string; nomineeUserId: string; slot?: string },
   year?: number,
 ): Promise<{ ok: true }> {
   const qs = year ? `?year=${year}` : "";
@@ -804,7 +817,12 @@ export async function apiMyVotes(
   token: string,
   year?: number,
 ): Promise<
-  Array<{ category: string; nomineeUserId: string; nomineeName: string }>
+  Array<{
+    category: string;
+    slot: string | null;
+    nomineeUserId: string;
+    nomineeName: string;
+  }>
 > {
   const qs = year ? `?year=${year}` : "";
   return request(`/awards/my-votes${qs}`, { token });
