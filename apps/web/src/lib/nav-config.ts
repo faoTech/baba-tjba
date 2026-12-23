@@ -8,6 +8,7 @@ import {
   Star,
   Trophy,
   User,
+  UserPlus,
   Waves,
 } from "lucide-react";
 import type { PublicUser } from "@/lib/api";
@@ -37,6 +38,12 @@ export const NAV_ITEMS: NavItem[] = [
     href: "/financeiro",
     label: "Financeiro",
     icon: Landmark,
+    roles: [UserRole.DIRETORIA],
+  },
+  {
+    href: "/usuarios",
+    label: "Usuários",
+    icon: UserPlus,
     roles: [UserRole.DIRETORIA],
   },
   {

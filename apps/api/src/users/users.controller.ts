@@ -19,15 +19,17 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { UpdateOwnNameDto } from './dto/update-own-name.dto';
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { User } from './entities/user.entity';
 import { PlayerProfilesService } from './player-profiles.service';
 import type { PublicPlayerProfile } from './player-profiles.service';
 import { UsersService } from './users.service';
-import type { PublicUser } from './users.service';
+import type { CreatedInvite, PublicUser } from './users.service';
 
 @ApiTags('users')
 @ApiBearerAuth()
@@ -71,6 +73,24 @@ export class UsersController {
     return this.usersService.toPublic(user);
   }
 
+  @Patch('me')
+  @ApiOkResponse({ description: 'Atualiza o próprio nome' })
+  updateMe(
+    @CurrentUser() user: User,
+    @Body() dto: UpdateOwnNameDto,
+  ): Promise<PublicUser> {
+    return this.usersService.updateOwnName(user.id, dto);
+  }
+
+  @Post('me/onboarding')
+  @ApiOkResponse({ description: 'Conclui o primeiro acesso' })
+  completeOnboarding(
+    @CurrentUser() user: User,
+    @Body() dto: CompleteOnboardingDto,
+  ): Promise<PublicUser> {
+    return this.usersService.completeOnboarding(user.id, dto);
+  }
+
   @Get('me/profile')
   @ApiOkResponse({ description: 'Perfil de jogador do usuário autenticado' })
   myProfile(@CurrentUser() user: User): Promise<PublicPlayerProfile> {
@@ -109,9 +129,18 @@ export class UsersController {
 
   @Post()
   @Roles(UserRole.DIRETORIA)
-  @ApiCreatedResponse({ description: 'Usuário criado' })
-  create(@Body() dto: CreateUserDto): Promise<PublicUser> {
+  @ApiCreatedResponse({ description: 'Usuário criado com convite' })
+  create(@Body() dto: CreateUserDto): Promise<CreatedInvite> {
     return this.usersService.create(dto);
+  }
+
+  @Post(':id/invite')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Gera novo link e PIN de convite' })
+  regenerateInvite(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<CreatedInvite> {
+    return this.usersService.regenerateInvite(id);
   }
 
   @Patch(':id')

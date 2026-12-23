@@ -88,7 +88,7 @@ export class SeedService implements OnModuleInit {
       'Diretoria Baba TJBA',
     );
 
-    await this.usersService.create({
+    await this.usersService.createSeedUser({
       name,
       phone,
       password,
@@ -113,7 +113,7 @@ export class SeedService implements OnModuleInit {
 
       let user = await this.usersService.findByPhone(phone);
       if (!user) {
-        const createdUser = await this.usersService.create({
+        const createdUser = await this.usersService.createSeedUser({
           name,
           phone,
           password: ASSOCIADO_PASSWORD,
@@ -148,7 +148,7 @@ export class SeedService implements OnModuleInit {
 
       const user = await this.usersService.findByPhone(phone);
       if (!user) {
-        await this.usersService.create({
+        await this.usersService.createSeedUser({
           name,
           phone,
           password: GOLEIRO_PASSWORD,

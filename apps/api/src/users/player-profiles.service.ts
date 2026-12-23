@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { HeartTeam, PlayerPosition } from '@baba-tjba/shared';
+import { HeartTeam, PlayerPosition, UserRole } from '@baba-tjba/shared';
 import { In, Repository } from 'typeorm';
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto';
 import { PlayerProfile } from './entities/player-profile.entity';
@@ -38,7 +38,10 @@ export class PlayerProfilesService {
     };
   }
 
-  async ensureForUser(userId: string): Promise<PlayerProfile> {
+  async ensureForUser(
+    userId: string,
+    role?: UserRole,
+  ): Promise<PlayerProfile> {
     let profile = await this.profilesRepo.findOne({ where: { userId } });
     if (!profile) {
       profile = this.profilesRepo.create({
@@ -46,7 +49,7 @@ export class PlayerProfilesService {
         nickname: null,
         shirtNumber: null,
         baviShirtNumber: null,
-        positions: [],
+        positions: role === UserRole.GOLEIRO ? [PlayerPosition.GK] : [],
         heartTeam: null,
       });
       profile = await this.profilesRepo.save(profile);

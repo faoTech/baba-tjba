@@ -3,7 +3,9 @@
 import {
   HeartTeam,
   PlayerPosition,
+  updateOwnNameSchema,
   updatePlayerProfileSchema,
+  UserRole,
 } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -12,7 +14,13 @@ import { AppShell } from "@/components/app-shell";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRequireAuth } from "@/hooks/use-require-auth";
-import { ApiError, apiGetMyProfile, apiUpdateMyProfile } from "@/lib/api";
+import {
+  ApiError,
+  apiGetMyProfile,
+  apiUpdateMyProfile,
+  apiUpdateOwnName,
+} from "@/lib/api";
+import { useAuthStore } from "@/stores/auth-store";
 
 const POSITION_LABELS: Record<string, string> = {
   GK: "Goleiro",
@@ -44,6 +52,8 @@ function parseOptionalShirt(raw: string): number | null {
 export default function PerfilPage() {
   const { ready, accessToken, user } = useRequireAuth();
   const queryClient = useQueryClient();
+  const setUser = useAuthStore((s) => s.setUser);
+  const [name, setName] = useState("");
   const [nickname, setNickname] = useState("");
   const [shirtNumber, setShirtNumber] = useState("");
   const [baviShirtNumber, setBaviShirtNumber] = useState("");
@@ -55,6 +65,10 @@ export default function PerfilPage() {
     enabled: ready && Boolean(accessToken),
     queryFn: () => apiGetMyProfile(accessToken!),
   });
+
+  useEffect(() => {
+    if (user?.name) setName(user.name);
+  }, [user?.name]);
 
   useEffect(() => {
     if (profileQuery.data) {
@@ -75,12 +89,19 @@ export default function PerfilPage() {
   }, [profileQuery.data]);
 
   const saveMutation = useMutation({
-    mutationFn: () => {
+    mutationFn: async () => {
+      const parsedName = updateOwnNameSchema.safeParse({ name });
+      if (!parsedName.success) {
+        throw new Error(
+          parsedName.error.issues[0]?.message ?? "Nome inválido",
+        );
+      }
       const parsed = updatePlayerProfileSchema.safeParse({
         nickname: nickname.trim() ? nickname.trim() : null,
         shirtNumber: parseOptionalShirt(shirtNumber),
         baviShirtNumber: parseOptionalShirt(baviShirtNumber),
-        positions,
+        positions:
+          user?.role === UserRole.SOCIO_TORCEDOR ? [] : positions,
         heartTeam,
       });
       if (!parsed.success) {
@@ -88,9 +109,15 @@ export default function PerfilPage() {
           parsed.error.issues[0]?.message ?? "Dados do perfil inválidos",
         );
       }
-      return apiUpdateMyProfile(accessToken!, parsed.data);
+      const updatedUser = await apiUpdateOwnName(
+        accessToken!,
+        parsedName.data.name,
+      );
+      const profile = await apiUpdateMyProfile(accessToken!, parsed.data);
+      return { updatedUser, profile };
     },
-    onSuccess: () => {
+    onSuccess: ({ updatedUser }) => {
+      setUser(updatedUser);
       toast.success("Perfil atualizado");
       void queryClient.invalidateQueries({ queryKey: ["my-profile"] });
     },
@@ -146,12 +173,12 @@ export default function PerfilPage() {
             <Label htmlFor="perfil-nome" className="font-bold text-[var(--baba-ink)]">
               Nome
             </Label>
-            <p
+            <Input
               id="perfil-nome"
-              className="rounded-lg bg-[var(--baba-sand)] px-3 py-2 text-base font-extrabold text-[var(--baba-blue)]"
-            >
-              {user?.name}
-            </p>
+              value={name}
+              maxLength={120}
+              onChange={(event) => setName(event.target.value)}
+            />
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor="perfil-apelido" className="font-bold text-[var(--baba-ink)]">
@@ -202,30 +229,32 @@ export default function PerfilPage() {
         </div>
       </section>
 
-      <section className="mt-4 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
-        <h2 className="mb-3 text-sm font-extrabold uppercase tracking-wide text-[var(--baba-blue)]">
-          Posições
-        </h2>
-        <div className="flex flex-wrap gap-2">
-          {Object.values(PlayerPosition).map((pos) => {
-            const selected = positions.includes(pos);
-            return (
-              <button
-                key={pos}
-                type="button"
-                onClick={() => togglePosition(pos)}
-                className={`rounded-md px-3 py-2 text-sm font-bold ${
-                  selected
-                    ? "bg-[var(--baba-blue)] text-white"
-                    : "bg-[var(--baba-sand)] text-[var(--baba-ink)] ring-1 ring-[var(--baba-blue)]/30"
-                }`}
-              >
-                {POSITION_LABELS[pos] ?? pos}
-              </button>
-            );
-          })}
-        </div>
-      </section>
+      {user?.role !== UserRole.SOCIO_TORCEDOR && (
+        <section className="mt-4 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
+          <h2 className="mb-3 text-sm font-extrabold uppercase tracking-wide text-[var(--baba-blue)]">
+            Posições
+          </h2>
+          <div className="flex flex-wrap gap-2">
+            {Object.values(PlayerPosition).map((pos) => {
+              const selected = positions.includes(pos);
+              return (
+                <button
+                  key={pos}
+                  type="button"
+                  onClick={() => togglePosition(pos)}
+                  className={`rounded-md px-3 py-2 text-sm font-bold ${
+                    selected
+                      ? "bg-[var(--baba-blue)] text-white"
+                      : "bg-[var(--baba-sand)] text-[var(--baba-ink)] ring-1 ring-[var(--baba-blue)]/30"
+                  }`}
+                >
+                  {POSITION_LABELS[pos] ?? pos}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       <section className="mt-4 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
         <h2 className="mb-3 text-sm font-extrabold uppercase tracking-wide text-[var(--baba-blue)]">

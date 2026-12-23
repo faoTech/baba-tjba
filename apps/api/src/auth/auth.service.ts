@@ -5,7 +5,11 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
-import { PublicUser, UsersService } from '../users/users.service';
+import {
+  PublicInvite,
+  PublicUser,
+  UsersService,
+} from '../users/users.service';
 import { LoginDto } from './dto/login.dto';
 
 type JwtPayload = {
@@ -43,6 +47,18 @@ export class AuthService {
 
     const tokens = await this.issueTokens(user.id, user.phone, user.role);
     return { ...tokens, user: this.usersService.toPublic(user) };
+  }
+
+  getInvite(token: string): Promise<PublicInvite> {
+    return this.usersService.getInvite(token);
+  }
+
+  changePassword(
+    userId: string,
+    password: string,
+    confirmPassword: string,
+  ): Promise<PublicUser> {
+    return this.usersService.changePassword(userId, password, confirmPassword);
   }
 
   async refresh(refreshToken: string): Promise<AuthTokens> {

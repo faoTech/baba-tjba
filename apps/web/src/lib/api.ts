@@ -1,13 +1,32 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
+export type InviteStatus = "pendente" | "primeiro acesso" | "ativo";
+
 export type PublicUser = {
   id: string;
   name: string;
   phone: string;
   role: string;
   active: boolean;
+  mustChangePassword: boolean;
+  onboardingCompleted: boolean;
+  inviteStatus: InviteStatus;
+  inviteExpiresAt: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type CreatedInvite = PublicUser & {
+  inviteUrl: string;
+  temporaryPin: string;
+  inviteExpiresAt: string;
+};
+
+export type PublicInvite = {
+  name: string;
+  phone: string;
+  role: string;
+  inviteExpiresAt: string;
 };
 
 export type AuthResponse = {
@@ -181,6 +200,69 @@ export async function apiRefresh(
   return request("/auth/refresh", {
     method: "POST",
     body: JSON.stringify({ refreshToken }),
+  });
+}
+
+export async function apiGetInvite(token: string): Promise<PublicInvite> {
+  return request(`/auth/invite/${encodeURIComponent(token)}`);
+}
+
+export async function apiChangePassword(
+  token: string,
+  body: { password: string; confirmPassword: string },
+): Promise<PublicUser> {
+  return request("/auth/change-password", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiUpdateOwnName(
+  token: string,
+  name: string,
+): Promise<PublicUser> {
+  return request("/users/me", {
+    method: "PATCH",
+    token,
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function apiCompleteOnboarding(
+  token: string,
+  body: {
+    name: string;
+    nickname: string;
+    positions: string[];
+    heartTeam: "BAHIA" | "VITORIA";
+  },
+): Promise<PublicUser> {
+  return request("/users/me/onboarding", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiCreateUser(
+  token: string,
+  body: { name: string; phone: string; role: string },
+): Promise<CreatedInvite> {
+  return request("/users", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiRegenerateInvite(
+  token: string,
+  userId: string,
+): Promise<CreatedInvite> {
+  return request(`/users/${userId}/invite`, {
+    method: "POST",
+    token,
   });
 }
 

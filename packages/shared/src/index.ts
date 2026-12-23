@@ -23,6 +23,9 @@ export {
 export {
   loginSchema,
   createUserSchema,
+  changePasswordSchema,
+  updateOwnNameSchema,
+  completeOnboardingSchema,
   resetPasswordSchema,
   updateUserSchema,
   updatePlayerProfileSchema,
@@ -34,6 +37,9 @@ export {
 export type {
   LoginInput,
   CreateUserInput,
+  ChangePasswordInput,
+  UpdateOwnNameInput,
+  CompleteOnboardingInput,
   ResetPasswordInput,
   UpdateUserInput,
   UpdatePlayerProfileInput,

@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ApiError, apiLogin } from "@/lib/api";
+import { firstAccessPath, needsFirstAccess } from "@/lib/onboarding";
 import { useAuthStore } from "@/stores/auth-store";
 
 type LoginForm = z.input<typeof loginSchema>;
@@ -43,7 +44,9 @@ export default function LoginPage() {
       const session = await apiLogin(parsed.phone, parsed.password);
       setSession(session);
       toast.success(`Bem-vindo, ${session.user.name}!`);
-      router.push("/");
+      router.push(
+        needsFirstAccess(session.user) ? firstAccessPath() : "/",
+      );
     } catch (error) {
       const message =
         error instanceof ApiError

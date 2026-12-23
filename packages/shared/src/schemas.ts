@@ -41,11 +41,45 @@ export type LoginInput = z.infer<typeof loginSchema>;
 export const createUserSchema = z.object({
   name: z.string().trim().min(2, 'Nome obrigatório').max(120),
   phone: phoneSchema,
-  password: passwordSchema,
   role: z.nativeEnum(UserRole),
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
+
+export const changePasswordSchema = z
+  .object({
+    password: passwordSchema,
+    confirmPassword: passwordSchema,
+  })
+  .refine((value) => value.password === value.confirmPassword, {
+    message: 'As senhas não conferem',
+    path: ['confirmPassword'],
+  });
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
+
+export const updateOwnNameSchema = z.object({
+  name: z.string().trim().min(2, 'Nome obrigatório').max(120),
+});
+
+export type UpdateOwnNameInput = z.infer<typeof updateOwnNameSchema>;
+
+export const completeOnboardingSchema = z.object({
+  name: z.string().trim().min(2, 'Nome obrigatório').max(120),
+  nickname: z
+    .string()
+    .trim()
+    .min(1, 'Apelido obrigatório')
+    .max(40, 'Apelido deve ter no máximo 40 caracteres'),
+  positions: z
+    .array(z.nativeEnum(PlayerPosition))
+    .max(3, 'No máximo 3 posições'),
+  heartTeam: z.nativeEnum(HeartTeam, {
+    error: 'Escolha o time do coração',
+  }),
+});
+
+export type CompleteOnboardingInput = z.infer<typeof completeOnboardingSchema>;
 
 export const resetPasswordSchema = z.object({
   password: passwordSchema,
