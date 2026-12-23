@@ -36,6 +36,8 @@ export default function PartidasPage() {
   const [title, setTitle] = useState("Baba TJBA");
   const [startsLocal, setStartsLocal] = useState("");
   const [playersPerSide, setPlayersPerSide] = useState(10);
+  const [matchType, setMatchType] = useState<MatchType>(MatchType.REGULAR);
+  const year = new Date().getFullYear();
 
   const matchesQuery = useQuery({
     queryKey: ["matches"],
@@ -51,13 +53,15 @@ export default function PartidasPage() {
         startsAt,
         title,
         playersPerSide,
-        type: MatchType.REGULAR,
+        type: matchType,
         location: "Praia de Piatã",
         tactic: "4-3-3",
       });
     },
     onSuccess: () => {
-      toast.success("Partida criada");
+      toast.success(
+        matchType === MatchType.BAVI ? "BaVi criado" : "Partida criada",
+      );
       setStartsLocal("");
       void queryClient.invalidateQueries({ queryKey: ["matches"] });
     },
@@ -93,6 +97,29 @@ export default function PartidasPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="grid gap-3 sm:grid-cols-2">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="match-type" className="text-xs font-bold">
+                Tipo
+              </Label>
+              <select
+                id="match-type"
+                className="min-h-10 w-full rounded-lg border border-input bg-background px-3 text-sm font-semibold"
+                value={matchType}
+                onChange={(event) => {
+                  const next = event.target.value as MatchType;
+                  setMatchType(next);
+                  if (next === MatchType.BAVI && title === "Baba TJBA") {
+                    setTitle(`BaVi ${year}`);
+                  }
+                  if (next === MatchType.REGULAR && title === `BaVi ${year}`) {
+                    setTitle("Baba TJBA");
+                  }
+                }}
+              >
+                <option value={MatchType.REGULAR}>Baba</option>
+                <option value={MatchType.BAVI}>BaVi</option>
+              </select>
+            </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="match-title" className="text-xs font-bold">
                 Título
@@ -137,7 +164,11 @@ export default function PartidasPage() {
                 onClick={() => createMutation.mutate()}
                 className="min-h-11 bg-baba-yellow font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90"
               >
-                {createMutation.isPending ? "Criando…" : "Criar partida"}
+                {createMutation.isPending
+                  ? "Criando…"
+                  : matchType === MatchType.BAVI
+                    ? "Criar BaVi"
+                    : "Criar partida"}
               </Button>
             </div>
           </CardContent>
@@ -158,8 +189,8 @@ export default function PartidasPage() {
                       {formatStartsAt(match.startsAt)} · {match.location}
                     </p>
                     <p className="mt-1 text-xs font-medium text-muted-foreground">
-                      {match.type} · {match.playersPerSide} de cada lado ·{" "}
-                      {match.tactic}
+                      {match.type === MatchType.BAVI ? "BaVi" : "Baba"} ·{" "}
+                      {match.playersPerSide} de cada lado · {match.tactic}
                     </p>
                   </div>
                   <Badge className="bg-baba-blue font-extrabold text-white">

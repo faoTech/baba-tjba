@@ -8,6 +8,7 @@ import { AttendanceService } from './attendance.service';
 import { Attendance } from './entities/attendance.entity';
 import { Guest } from './entities/guest.entity';
 import { MatchEvent } from './entities/match-event.entity';
+import { MatchMotmVote } from './entities/match-motm-vote.entity';
 import { MatchPlayer } from './entities/match-player.entity';
 import { Match } from './entities/match.entity';
 import { PlayerRating } from './entities/player-rating.entity';
@@ -19,6 +20,8 @@ import { LineupGateway } from './lineup.gateway';
 import { LineupService } from './lineup.service';
 import { MatchesController } from './matches.controller';
 import { MatchesService } from './matches.service';
+import { MotmController } from './motm.controller';
+import { MotmService } from './motm.service';
 import { RankingsController } from './rankings.controller';
 import { RankingsService } from './rankings.service';
 import { RatingsController } from './ratings.controller';
@@ -35,6 +38,7 @@ import { ShareService } from './share.service';
       Attendance,
       MatchPlayer,
       MatchEvent,
+      MatchMotmVote,
       PlayerRating,
     ]),
     UsersModule,
@@ -47,6 +51,7 @@ import { ShareService } from './share.service';
     LineupController,
     EventsController,
     RatingsController,
+    MotmController,
     RankingsController,
   ],
   providers: [
@@ -57,6 +62,7 @@ import { ShareService } from './share.service';
     LineupGateway,
     EventsService,
     RatingsService,
+    MotmService,
     RankingsService,
     ShareService,
   ],
@@ -67,6 +73,7 @@ import { ShareService } from './share.service';
     LineupService,
     EventsService,
     RatingsService,
+    MotmService,
     RankingsService,
     ShareService,
   ],

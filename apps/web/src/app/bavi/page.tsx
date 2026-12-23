@@ -1,26 +1,31 @@
 "use client";
 
-import { MatchType, matchStatusLabel } from "@baba-tjba/shared";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
-import { useState } from "react";
-import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { EmptyState } from "@/components/empty-state";
+import { LoadingScreen } from "@/components/loading-screen";
+import { PageHeader } from "@/components/page-header";
 import { useRequireAuth } from "@/hooks/use-require-auth";
-import {
-  ApiError,
-  apiBaviStandings,
-  apiBaviSync,
-  apiCreateMatch,
-  apiListMatches,
-} from "@/lib/api";
+import { apiBaviStandings } from "@/lib/api";
+
+function formatStartsAt(iso: string | null) {
+  if (!iso) return "Data a definir";
+  return new Date(iso).toLocaleString("pt-BR", {
+    dateStyle: "short",
+    timeStyle: "short",
+  });
+}
+
+function leaderLabel(leader: "BAHIA" | "VITORIA" | null) {
+  if (leader === "BAHIA") return "Bahia";
+  if (leader === "VITORIA") return "Vitória";
+  return "Empate / a definir";
+}
 
 export default function BaviPage() {
-  const { ready, accessToken, user } = useRequireAuth();
-  const isDiretoria = user?.role === "DIRETORIA";
+  const { ready, accessToken } = useRequireAuth();
   const year = new Date().getFullYear();
-  const queryClient = useQueryClient();
-  const [startsLocal, setStartsLocal] = useState("");
 
   const standingsQuery = useQuery({
     queryKey: ["bavi", year],
@@ -28,70 +33,19 @@ export default function BaviPage() {
     queryFn: () => apiBaviStandings(accessToken!, year),
   });
 
-  const matchesQuery = useQuery({
-    queryKey: ["matches"],
-    enabled: ready && Boolean(accessToken),
-    queryFn: () => apiListMatches(accessToken!),
-  });
-
-  const baviMatches = (matchesQuery.data ?? []).filter(
-    (m) => m.type === "BAVI",
-  );
-
-  const createMutation = useMutation({
-    mutationFn: () => {
-      if (!startsLocal) throw new Error("Informe data/hora");
-      return apiCreateMatch(accessToken!, {
-        startsAt: new Date(startsLocal).toISOString(),
-        type: MatchType.BAVI,
-        title: `BaVi ${year}`,
-        location: "Praia de Piatã",
-        tactic: "4-3-3",
-        playersPerSide: 10,
-      });
-    },
-    onSuccess: () => {
-      toast.success("BaVi criado — use presença e escalação Bahia×Vitória");
-      void queryClient.invalidateQueries({ queryKey: ["matches"] });
-    },
-    onError: (e) =>
-      toast.error(
-        e instanceof ApiError
-          ? e.message
-          : e instanceof Error
-            ? e.message
-            : "Falha",
-      ),
-  });
-
-  const syncMutation = useMutation({
-    mutationFn: (matchId: string) => apiBaviSync(accessToken!, matchId),
-    onSuccess: () => {
-      toast.success("Placar BaVi sincronizado");
-      void queryClient.invalidateQueries({ queryKey: ["bavi", year] });
-    },
-    onError: (e) =>
-      toast.error(e instanceof ApiError ? e.message : "Falha ao sincronizar"),
-  });
-
   if (!ready) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center">
-        Carregando…
-      </main>
-    );
+    return <LoadingScreen variant="plain" />;
   }
 
-  const s = standingsQuery.data;
+  const standings = standingsQuery.data;
+  const editions = standings?.editions ?? [];
 
   return (
     <AppShell>
-      <h1 className="font-[family-name:var(--font-display)] text-3xl font-extrabold text-[var(--baba-blue)]">
-        BaVi {year}
-      </h1>
-      <p className="mt-1 text-sm font-medium">
-        Bahia × Vitória — time grande do ano.
-      </p>
+      <PageHeader
+        title={`BaVi ${year}`}
+        description="Histórico dos BaVis e placar geral do ano."
+      />
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2">
         <div className="rounded-2xl bg-blue-900 p-5 text-white">
@@ -99,11 +53,11 @@ export default function BaviPage() {
             Bahia
           </p>
           <p className="mt-2 font-[family-name:var(--font-display)] text-4xl font-extrabold">
-            {s?.bahiaWins ?? 0}{" "}
+            {standings?.bahiaWins ?? 0}{" "}
             <span className="text-lg font-bold text-blue-200">vitórias</span>
           </p>
           <p className="text-sm font-semibold text-blue-100">
-            {s?.bahiaGoals ?? 0} gols
+            {standings?.bahiaGoals ?? 0} gols
           </p>
         </div>
         <div className="rounded-2xl bg-red-800 p-5 text-white">
@@ -111,103 +65,67 @@ export default function BaviPage() {
             Vitória
           </p>
           <p className="mt-2 font-[family-name:var(--font-display)] text-4xl font-extrabold">
-            {s?.vitoriaWins ?? 0}{" "}
+            {standings?.vitoriaWins ?? 0}{" "}
             <span className="text-lg font-bold text-red-200">vitórias</span>
           </p>
           <p className="text-sm font-semibold text-red-100">
-            {s?.vitoriaGoals ?? 0} gols
+            {standings?.vitoriaGoals ?? 0} gols
           </p>
         </div>
       </div>
 
-      <p className="mt-4 text-center text-sm font-extrabold text-[var(--baba-blue)]">
-        Time grande: {s?.leader ?? "Empate / a definir"}
+      <p className="mt-4 text-center text-sm font-extrabold text-baba-blue">
+        Time grande: {leaderLabel(standings?.leader ?? null)}
       </p>
 
-      {isDiretoria && (
-        <section className="mt-6 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
-          <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
-            Novo BaVi
-          </h2>
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-            <input
-              type="datetime-local"
-              className="flex-1 rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
-              value={startsLocal}
-              onChange={(e) => setStartsLocal(e.target.value)}
-            />
-            <button
-              type="button"
-              onClick={() => createMutation.mutate()}
-              className="rounded-md bg-[var(--baba-yellow)] px-4 py-2 text-sm font-extrabold text-[var(--baba-blue-deep)]"
-            >
-              Criar BaVi
-            </button>
-          </div>
-        </section>
-      )}
-
       <section className="mt-6">
-        <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
-          Edições sincronizadas
+        <h2 className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+          Histórico
         </h2>
-        <ul className="mt-3 space-y-2">
-          {(s?.editions ?? []).map((e) => (
-            <li
-              key={e.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-sm font-semibold ring-1 ring-[var(--baba-blue)]/15"
-            >
-              <span>
-                #{e.editionNumber} {e.matchTitle} — Bahia {e.bahiaScore}×
-                {e.vitoriaScore} Vitória
-                {e.winner && (
-                  <span className="ml-2 text-xs text-[var(--baba-ink)]/60">
-                    (venceu {e.winner})
-                  </span>
-                )}
-              </span>
-              <Link
-                href={`/partidas/${e.matchId}`}
-                className="text-xs font-bold text-[var(--baba-blue)] underline"
-              >
-                Ver partida
-              </Link>
-            </li>
-          ))}
-          {(s?.editions.length ?? 0) === 0 && (
-            <li className="text-sm text-[var(--baba-ink)]/70">
-              Nenhuma edição sincronizada ainda.
-            </li>
-          )}
-        </ul>
-      </section>
-
-      {isDiretoria && baviMatches.length > 0 && (
-        <section className="mt-6">
-          <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
-            Sincronizar partida BaVi
-          </h2>
-          <ul className="mt-2 space-y-2">
-            {baviMatches.map((m) => (
+        {standingsQuery.isLoading ? (
+          <p className="mt-3 text-sm font-semibold">Carregando histórico…</p>
+        ) : editions.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState
+              title="Nenhum BaVi registrado ainda"
+              description="Quando um BaVi for finalizado em Partidas, o placar entra neste histórico."
+            />
+          </div>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {editions.map((edition) => (
               <li
-                key={m.id}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--baba-sand)] px-3 py-2 text-sm font-semibold"
+                key={edition.id}
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-3 text-sm font-semibold ring-1 ring-baba-blue/15"
               >
-                <span>
-                  {m.title} · {matchStatusLabel(m.status)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => syncMutation.mutate(m.id)}
-                  className="rounded-md bg-[var(--baba-blue)] px-3 py-1.5 text-xs font-extrabold text-white"
+                <div>
+                  <p className="font-extrabold text-baba-blue">
+                    #{edition.editionNumber}{" "}
+                    {edition.matchTitle ?? "BaVi"}
+                  </p>
+                  <p className="text-xs font-semibold text-muted-foreground">
+                    {formatStartsAt(edition.startsAt)}
+                  </p>
+                  <p className="mt-1">
+                    Bahia {edition.bahiaScore}×{edition.vitoriaScore} Vitória
+                    {edition.winner && (
+                      <span className="ml-2 text-xs text-baba-ink/60">
+                        venceu {leaderLabel(edition.winner)}
+                      </span>
+                    )}
+                  </p>
+                </div>
+                <Link
+                  href={`/partidas/${edition.matchId}`}
+                  className="text-xs font-bold text-baba-blue underline"
                 >
-                  Sync placar
-                </button>
+                  Ver partida
+                </Link>
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        )}
+      </section>
     </AppShell>
   );
 }

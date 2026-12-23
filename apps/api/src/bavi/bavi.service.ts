@@ -81,6 +81,7 @@ export class BaviService {
 
   async standings(year?: number): Promise<BaviStandings> {
     const y = year ?? new Date().getFullYear();
+    await this.syncFinishedMatches(y);
     const editions = await this.listByYear(y);
     let bahiaWins = 0;
     let vitoriaWins = 0;
@@ -181,5 +182,17 @@ export class BaviService {
       where: { seasonId: season.id, type: MatchType.BAVI },
       order: { startsAt: 'DESC' },
     });
+  }
+
+  private async syncFinishedMatches(year: number): Promise<void> {
+    const matches = await this.listBaviMatches(year);
+    for (const match of matches) {
+      if (match.status !== MatchStatus.FINISHED) continue;
+      try {
+        await this.syncFromMatch(match.id);
+      } catch {
+        // Keep standings available even if one finished match cannot sync.
+      }
+    }
   }
 }

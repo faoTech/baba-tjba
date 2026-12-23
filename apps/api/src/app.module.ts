@@ -18,6 +18,7 @@ import { HealthController } from './health/health.controller';
 import { Attendance } from './matches/entities/attendance.entity';
 import { Guest } from './matches/entities/guest.entity';
 import { MatchEvent } from './matches/entities/match-event.entity';
+import { MatchMotmVote } from './matches/entities/match-motm-vote.entity';
 import { MatchPlayer } from './matches/entities/match-player.entity';
 import { Match } from './matches/entities/match.entity';
 import { PlayerRating } from './matches/entities/player-rating.entity';
@@ -54,6 +55,7 @@ import { UsersModule } from './users/users.module';
           Attendance,
           MatchPlayer,
           MatchEvent,
+          MatchMotmVote,
           PlayerRating,
           BaviEdition,
           VotingSession,

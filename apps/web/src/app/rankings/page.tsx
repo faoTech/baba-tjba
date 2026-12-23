@@ -83,13 +83,13 @@ export default function RankingsPage() {
         Rankings {year}
       </h1>
       <p className="mt-1 text-sm font-medium text-[var(--baba-ink)]/80">
-        Artilharia, assistências e média de notas da season.
+        Artilharia, assistências e melhor em campo da season.
       </p>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <RankingTable title="Artilharia" rows={data?.goals ?? []} />
         <RankingTable title="Assistências" rows={data?.assists ?? []} />
-        <RankingTable title="Notas (média)" rows={data?.ratings ?? []} />
+        <RankingTable title="Melhor em campo" rows={data?.motm ?? []} />
       </div>
     </AppShell>
   );

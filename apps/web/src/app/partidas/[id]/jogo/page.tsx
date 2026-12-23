@@ -21,10 +21,10 @@ import {
   apiCreateEvent,
   apiDeleteEvent,
   apiFinishMatch,
+  apiCastMotmVote,
   apiGetLineup,
+  apiGetMotm,
   apiGetScoreboard,
-  apiListRatings,
-  apiUpsertRating,
 } from "@/lib/api";
 
 export default function JogoPage() {
@@ -38,8 +38,7 @@ export default function JogoPage() {
   const [playerId, setPlayerId] = useState("");
   const [assistId, setAssistId] = useState("");
   const [minute, setMinute] = useState("");
-  const [ratingPlayer, setRatingPlayer] = useState("");
-  const [ratingValue, setRatingValue] = useState("7");
+  const [motmNominee, setMotmNominee] = useState("");
 
   const scoreQuery = useQuery({
     queryKey: ["scoreboard", matchId],
@@ -54,10 +53,10 @@ export default function JogoPage() {
     queryFn: () => apiGetLineup(accessToken!, matchId),
   });
 
-  const ratingsQuery = useQuery({
-    queryKey: ["ratings", matchId],
+  const motmQuery = useQuery({
+    queryKey: ["motm", matchId],
     enabled: ready && Boolean(accessToken),
-    queryFn: () => apiListRatings(accessToken!, matchId),
+    queryFn: () => apiGetMotm(accessToken!, matchId),
   });
 
   const lineupPlayers = useMemo(() => {
@@ -95,18 +94,24 @@ export default function JogoPage() {
     [lineupPlayers, playerId],
   );
 
-  const ratingPlayerItems = useMemo(
+  const motm = motmQuery.data;
+  const motmNomineeItems = useMemo(
     () =>
-      lineupPlayers.map((p) => ({
-        value: p.attendanceId,
-        label: p.displayName,
-      })),
-    [lineupPlayers],
+      (motm?.candidates ?? [])
+        .filter((candidate) => candidate.attendanceId !== motm?.myAttendanceId)
+        .map((candidate) => ({
+          value: candidate.attendanceId,
+          label:
+            candidate.kind === "GUEST"
+              ? `${candidate.playerName} (convidado)`
+              : candidate.playerName,
+        })),
+    [motm],
   );
 
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["scoreboard", matchId] });
-    void queryClient.invalidateQueries({ queryKey: ["ratings", matchId] });
+    void queryClient.invalidateQueries({ queryKey: ["motm", matchId] });
   };
 
   const createMutation = useMutation({
@@ -151,18 +156,19 @@ export default function JogoPage() {
       toast.error(e instanceof ApiError ? e.message : "Falha ao finalizar"),
   });
 
-  const ratingMutation = useMutation({
+  const motmMutation = useMutation({
     mutationFn: () =>
-      apiUpsertRating(accessToken!, matchId, {
-        attendanceId: ratingPlayer,
-        rating: Number(ratingValue),
-      }),
+      apiCastMotmVote(
+        accessToken!,
+        matchId,
+        motmNominee || motm?.myVoteAttendanceId || "",
+      ),
     onSuccess: () => {
-      toast.success("Nota salva");
+      toast.success("Voto registrado");
       invalidate();
     },
     onError: (e) =>
-      toast.error(e instanceof ApiError ? e.message : "Falha ao salvar nota"),
+      toast.error(e instanceof ApiError ? e.message : "Falha ao votar"),
   });
 
   if (!ready) {
@@ -350,65 +356,86 @@ export default function JogoPage() {
 
       <section className="mt-8 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
         <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
-          Notas do jogo
+          Melhor em campo
         </h2>
-        {isDiretoria && (
+        {!motm?.open && (
+          <p className="mt-3 text-sm font-semibold text-[var(--baba-ink)]/70">
+            A votação abre depois que a partida for finalizada.
+          </p>
+        )}
+        {motm?.open && motm.canVote && (
           <div className="mt-3 flex flex-col gap-2 sm:flex-row">
             <Select
-              items={ratingPlayerItems}
-              value={ratingPlayer || null}
+              items={motmNomineeItems}
+              value={motmNominee || motm.myVoteAttendanceId || null}
               onValueChange={(value) =>
-                setRatingPlayer(typeof value === "string" ? value : "")
+                setMotmNominee(typeof value === "string" ? value : "")
               }
             >
               <SelectTrigger className="min-h-10 w-full flex-1 font-semibold">
-                <SelectValue placeholder="Jogador" />
+                <SelectValue placeholder="Escolha o melhor em campo" />
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false}>
-                {ratingPlayerItems.map((item) => (
+                {motmNomineeItems.map((item) => (
                   <SelectItem key={item.value} value={item.value}>
                     {item.label}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <input
-              type="number"
-              min={1}
-              max={10}
-              step={0.5}
-              className="w-24 rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
-              value={ratingValue}
-              onChange={(e) => setRatingValue(e.target.value)}
-            />
             <button
               type="button"
-              disabled={!ratingPlayer}
-              onClick={() => ratingMutation.mutate()}
+              disabled={
+                !(motmNominee || motm.myVoteAttendanceId) ||
+                motmMutation.isPending
+              }
+              onClick={() => motmMutation.mutate()}
               className="rounded-md bg-[var(--baba-yellow)] px-4 py-2 text-sm font-extrabold text-[var(--baba-blue-deep)] disabled:opacity-50"
             >
-              Salvar nota
+              {motm.myVoteAttendanceId ? "Trocar voto" : "Confirmar voto"}
             </button>
           </div>
         )}
-        <ul className="mt-4 space-y-1">
-          {(ratingsQuery.data ?? []).map((r) => (
-            <li
-              key={r.id}
-              className="flex justify-between text-sm font-semibold"
-            >
-              <span>{r.playerName}</span>
-              <span className="font-extrabold text-[var(--baba-blue)]">
-                {r.rating.toFixed(1)}
-              </span>
-            </li>
-          ))}
-          {(ratingsQuery.data?.length ?? 0) === 0 && (
-            <li className="text-sm text-[var(--baba-ink)]/70">
-              Sem notas ainda.
-            </li>
-          )}
-        </ul>
+        {motm?.open && !motm.canVote && (
+          <p className="mt-3 text-sm font-semibold text-[var(--baba-ink)]/70">
+            Só quem jogou esta partida pode votar.
+          </p>
+        )}
+        {motm?.open && (!motm.canVote || Boolean(motm.myVoteAttendanceId)) && (
+          <div className="mt-4">
+            {motm.winners.length > 0 && (
+              <p className="text-sm font-extrabold text-[var(--baba-blue)]">
+                {motm.winners.length > 1 ? "Eleitos: " : "Eleito: "}
+                {motm.winners.map((winner) => winner.playerName).join(", ")}
+              </p>
+            )}
+            <ul className="mt-3 space-y-1">
+              {motm.candidates.map((candidate) => (
+                <li
+                  key={candidate.attendanceId}
+                  className="flex justify-between text-sm font-semibold"
+                >
+                  <span>
+                    {candidate.playerName}
+                    {candidate.kind === "GUEST" && (
+                      <span className="ml-1 text-xs text-[var(--baba-ink)]/50">
+                        (convidado)
+                      </span>
+                    )}
+                  </span>
+                  <span className="font-extrabold text-[var(--baba-blue)]">
+                    {candidate.votes} {candidate.votes === 1 ? "voto" : "votos"}
+                  </span>
+                </li>
+              ))}
+              {motm.totalVotes === 0 && (
+                <li className="text-sm text-[var(--baba-ink)]/70">
+                  Nenhum voto ainda.
+                </li>
+              )}
+            </ul>
+          </div>
+        )}
       </section>
     </AppShell>
   );

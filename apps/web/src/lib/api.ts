@@ -711,7 +711,27 @@ export type RankingsOverview = {
   year: number;
   goals: RankingRow[];
   assists: RankingRow[];
-  ratings: RankingRow[];
+  motm: RankingRow[];
+};
+
+export type MotmCandidate = {
+  attendanceId: string;
+  playerName: string;
+  kind: "MEMBER" | "GUEST";
+  userId: string | null;
+  guestId: string | null;
+  votes: number;
+};
+
+export type MotmState = {
+  matchId: string;
+  open: boolean;
+  canVote: boolean;
+  myVoteAttendanceId: string | null;
+  myAttendanceId: string | null;
+  totalVotes: number;
+  candidates: MotmCandidate[];
+  winners: MotmCandidate[];
 };
 
 export async function apiGetScoreboard(
@@ -759,22 +779,22 @@ export async function apiFinishMatch(
   });
 }
 
-export async function apiListRatings(
+export async function apiGetMotm(
   token: string,
   matchId: string,
-): Promise<PublicRating[]> {
-  return request(`/matches/${matchId}/ratings`, { token });
+): Promise<MotmState> {
+  return request(`/matches/${matchId}/motm`, { token });
 }
 
-export async function apiUpsertRating(
+export async function apiCastMotmVote(
   token: string,
   matchId: string,
-  body: { attendanceId: string; rating: number },
-): Promise<PublicRating> {
-  return request(`/matches/${matchId}/ratings`, {
+  attendanceId: string,
+): Promise<MotmState> {
+  return request(`/matches/${matchId}/motm`, {
     method: "POST",
     token,
-    body: JSON.stringify(body),
+    body: JSON.stringify({ attendanceId }),
   });
 }
 
