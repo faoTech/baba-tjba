@@ -13,6 +13,13 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
+import {
+  BirthdayField,
+  birthdayPayload,
+  EMPTY_BIRTHDAY,
+  toBirthdayDraft,
+  type BirthdayDraft,
+} from "@/components/birthday-field";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -64,6 +71,8 @@ export function FirstAccessFlow({ token }: { token?: string }) {
   const [confirmPassword, setConfirmPassword] = useState("");
   const [name, setName] = useState("");
   const [nickname, setNickname] = useState("");
+  // null até o perfil carregar, para não apagar o aniversário informado pela diretoria.
+  const [birthday, setBirthday] = useState<BirthdayDraft | null>(null);
   const [positions, setPositions] = useState<string[]>([]);
   const [heartTeam, setHeartTeam] = useState<HeartTeam | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -114,6 +123,8 @@ export function FirstAccessFlow({ token }: { token?: string }) {
           const profile = await apiGetMyProfile(accessToken);
           if (cancelled) return;
           if (profile.nickname) setNickname(profile.nickname);
+      setBirthday((prev) => prev ?? toBirthdayDraft(profile.birthday));
+          setBirthday((prev) => prev ?? toBirthdayDraft(profile.birthday));
           if (profile.heartTeam) setHeartTeam(profile.heartTeam as HeartTeam);
           if (currentUser.role === UserRole.GOLEIRO) {
             setPositions(
@@ -253,6 +264,7 @@ export function FirstAccessFlow({ token }: { token?: string }) {
     const parsed = completeOnboardingSchema.safeParse({
       name,
       nickname,
+      birthday: birthday ? birthdayPayload(birthday) : undefined,
       positions: payloadPositions,
       heartTeam,
     });
@@ -451,6 +463,14 @@ export function FirstAccessFlow({ token }: { token?: string }) {
                   onChange={(event) => setNickname(event.target.value)}
                 />
               </div>
+
+              <BirthdayField
+                id="perfil-aniversario"
+                value={birthday ?? EMPTY_BIRTHDAY}
+                onChange={setBirthday}
+                labelClassName="font-semibold text-white"
+                triggerClassName="min-h-11 border-white/40 bg-white text-base font-bold text-baba-ink"
+              />
 
               {showPositions && (
                 <div className="flex flex-col gap-2">

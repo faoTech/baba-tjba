@@ -1,0 +1,190 @@
+"use client";
+
+import { MatchType } from "@baba-tjba/shared";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import toast from "react-hot-toast";
+import { TideDayOverview } from "@/components/tide-day-overview";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { ApiError, apiCreateMatch } from "@/lib/api";
+import { useAuthStore } from "@/stores/auth-store";
+
+const MATCH_TYPE_ITEMS: { value: string; label: string }[] = [
+  { value: MatchType.REGULAR, label: "Baba" },
+  { value: MatchType.BAVI, label: "BaVi" },
+];
+
+export function CreateMatchSheet({ variant }: { variant: "nav" | "header" }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const accessToken = useAuthStore((s) => s.accessToken);
+  const [open, setOpen] = useState(false);
+  const [matchType, setMatchType] = useState<MatchType>(MatchType.REGULAR);
+  const [startsLocal, setStartsLocal] = useState("");
+  const [baviTitle, setBaviTitle] = useState("");
+  const isBavi = matchType === MatchType.BAVI;
+  const defaultBaviTitle = `BaVi ${(startsLocal ? new Date(startsLocal) : new Date()).getFullYear()}`;
+
+  const createMutation = useMutation({
+    mutationFn: () => {
+      if (!startsLocal) throw new Error("Informe data e hora");
+      return apiCreateMatch(accessToken!, {
+        startsAt: new Date(startsLocal).toISOString(),
+        title: isBavi ? baviTitle.trim() || defaultBaviTitle : undefined,
+        type: matchType,
+        location: "Praia de Piatã",
+      });
+    },
+    onSuccess: (match) => {
+      toast.success(isBavi ? "BaVi criado" : "Partida criada");
+      setOpen(false);
+      setMatchType(MatchType.REGULAR);
+      setStartsLocal("");
+      setBaviTitle("");
+      void queryClient.invalidateQueries({ queryKey: ["matches"] });
+      router.push(`/partidas/${match.id}`);
+    },
+    onError: (error) => {
+      toast.error(
+        error instanceof ApiError || error instanceof Error
+          ? error.message
+          : "Falha ao criar partida",
+      );
+    },
+  });
+
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      {variant === "nav" ? (
+        <SheetTrigger
+          aria-label="Nova partida"
+          className="-mt-5 flex cursor-pointer size-14 items-center justify-center rounded-full border-4 border-white bg-baba-blue text-baba-yellow shadow-lg outline-none transition-transform focus-visible:ring-3 focus-visible:ring-baba-yellow active:scale-95"
+        >
+          <Plus className="size-7" strokeWidth={3} aria-hidden />
+        </SheetTrigger>
+      ) : (
+        <SheetTrigger
+          render={
+            <Button
+              type="button"
+              className="hidden min-h-11 bg-baba-yellow px-4 font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90 md:inline-flex"
+            />
+          }
+        >
+          <Plus strokeWidth={3} aria-hidden />
+          Nova partida
+        </SheetTrigger>
+      )}
+      <SheetContent
+        side={variant === "nav" ? "bottom" : "right"}
+        className="overflow-y-auto data-[side=bottom]:max-h-[90dvh] data-[side=bottom]:rounded-t-2xl data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+      >
+        <SheetHeader>
+          <SheetTitle className="font-[family-name:var(--font-display)] text-2xl font-extrabold text-baba-blue">
+            Nova partida
+          </SheetTitle>
+          <SheetDescription className="font-medium">
+            Praia de Piatã
+          </SheetDescription>
+        </SheetHeader>
+        <form
+          className="flex flex-1 flex-col"
+          onSubmit={(event) => {
+            event.preventDefault();
+            createMutation.mutate();
+          }}
+        >
+          <div className="flex flex-col gap-4 px-4">
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="match-type" className="text-xs font-bold">
+                Tipo
+              </Label>
+              <Select
+                items={MATCH_TYPE_ITEMS}
+                value={matchType as string}
+                onValueChange={(value) => {
+                  if (typeof value === "string") setMatchType(value as MatchType);
+                }}
+              >
+                <SelectTrigger id="match-type" className="min-h-11 w-full font-semibold">
+                  <SelectValue placeholder="Tipo" />
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false}>
+                  {MATCH_TYPE_ITEMS.map((item) => (
+                    <SelectItem key={item.value} value={item.value}>
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            {isBavi && (
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="match-title" className="text-xs font-bold">
+                  Título do BaVi
+                </Label>
+                <Input
+                  id="match-title"
+                  className="min-h-11 font-semibold"
+                  maxLength={160}
+                  placeholder={defaultBaviTitle}
+                  value={baviTitle}
+                  onChange={(e) => setBaviTitle(e.target.value)}
+                />
+              </div>
+            )}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="match-starts" className="text-xs font-bold">
+                Data e hora
+              </Label>
+              <Input
+                id="match-starts"
+                type="datetime-local"
+                required
+                className="min-h-11 font-semibold"
+                value={startsLocal}
+                onChange={(e) => setStartsLocal(e.target.value)}
+              />
+            </div>
+            {accessToken && (
+              <TideDayOverview token={accessToken} startsLocal={startsLocal} />
+            )}
+          </div>
+          <SheetFooter className="pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <Button
+              type="submit"
+              disabled={createMutation.isPending}
+              className="min-h-11 bg-baba-yellow font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90"
+            >
+              {createMutation.isPending
+                ? "Criando…"
+                : isBavi
+                  ? "Criar BaVi"
+                  : "Criar partida"}
+            </Button>
+          </SheetFooter>
+        </form>
+      </SheetContent>
+    </Sheet>
+  );
+}

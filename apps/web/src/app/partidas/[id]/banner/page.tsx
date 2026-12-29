@@ -139,9 +139,6 @@ export default function BannerPage() {
                   })}
                 </p>
                 <p className="mt-4 text-sm font-bold">{p.location}</p>
-                <p className="mt-1 text-xs font-semibold text-white/85">
-                  {p.playersPerSide} de cada lado · {p.tactic}
-                </p>
                 {(p.blueCaptainName || p.yellowCaptainName) && (
                   <div className="mt-5 w-full rounded-lg bg-black/25 px-3 py-3">
                     <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--baba-yellow)]">

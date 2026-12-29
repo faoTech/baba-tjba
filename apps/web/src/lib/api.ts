@@ -1,3 +1,5 @@
+import type { Birthday } from "@baba-tjba/shared";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export type InviteStatus = "pendente" | "primeiro acesso" | "ativo";
@@ -39,6 +41,7 @@ export type PlayerProfile = {
   id: string;
   userId: string;
   nickname: string | null;
+  birthday: Birthday | null;
   shirtNumber: number | null;
   baviShirtNumber: number | null;
   positions: string[];
@@ -234,6 +237,7 @@ export async function apiCompleteOnboarding(
   body: {
     name: string;
     nickname: string;
+    birthday?: Birthday | null;
     positions: string[];
     heartTeam: "BAHIA" | "VITORIA";
   },
@@ -247,7 +251,12 @@ export async function apiCompleteOnboarding(
 
 export async function apiCreateUser(
   token: string,
-  body: { name: string; phone: string; role: string },
+  body: {
+    name: string;
+    phone: string;
+    role: string;
+    birthday?: Birthday | null;
+  },
 ): Promise<CreatedInvite> {
   return request("/users", {
     method: "POST",
@@ -276,6 +285,7 @@ export async function apiUpdateMyProfile(
   token: string,
   body: {
     nickname?: string | null;
+    birthday?: Birthday | null;
     shirtNumber?: number | null;
     baviShirtNumber?: number | null;
     positions?: string[];
@@ -459,8 +469,6 @@ export async function apiCreateMatch(
     startsAt: string;
     type?: string;
     durationMinutes?: number;
-    playersPerSide?: number;
-    tactic?: string;
     location?: string;
     title?: string;
     blueCaptainId?: string;
@@ -491,7 +499,6 @@ export async function apiUpdateMatch(
     blueCaptainId?: string | null;
     yellowCaptainId?: string | null;
     title?: string;
-    tactic?: string;
   },
 ): Promise<PublicMatch> {
   return request(`/matches/${matchId}`, {
@@ -712,6 +719,7 @@ export type RankingsOverview = {
   goals: RankingRow[];
   assists: RankingRow[];
   motm: RankingRow[];
+  captains: RankingRow[];
 };
 
 export type MotmCandidate = {
@@ -833,27 +841,48 @@ export type BaviStandings = {
   }>;
 };
 
+export type SeasonAward = {
+  id: string;
+  category: string;
+  slot: string | null;
+  userId: string;
+  userName: string;
+  source: string;
+  votesCount: number;
+  statsValue: number | null;
+};
+
+export type AwardsEdition = { year: number; awards: SeasonAward[] };
+
+export type FairPlayCandidate = {
+  userId: string;
+  name: string;
+  cards: number;
+  matches: number;
+};
+
 export type AwardsSession = {
   year: number;
   session: {
-    id: string;
+    id: string | null;
     status: string;
     title: string;
-    seasonId: string;
+    seasonId: string | null;
+    published: boolean;
   };
   voteCategories: string[];
   xiSlots: string[];
-  awards: Array<{
-    id: string;
-    category: string;
-    slot: string | null;
-    userId: string;
-    userName: string;
-    source: string;
-    votesCount: number;
-    statsValue: number | null;
-  }>;
+  fairPlayCandidates: FairPlayCandidate[];
+  awards: SeasonAward[];
 };
+
+export async function apiAwardsHistory(token: string): Promise<AwardsEdition[]> {
+  return request("/awards/history", { token });
+}
+
+export async function apiRankingYears(token: string): Promise<number[]> {
+  return request("/rankings/years", { token });
+}
 
 export async function apiBaviStandings(
   token: string,

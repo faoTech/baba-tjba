@@ -69,6 +69,7 @@ export enum AwardCategory {
   BEST_XI = 'BEST_XI',
   TOP_SCORER = 'TOP_SCORER',
   TOP_ASSIST = 'TOP_ASSIST',
+  FAIR_PLAY = 'FAIR_PLAY',
 }
 
 export enum VotingStatus {

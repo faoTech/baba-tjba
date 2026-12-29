@@ -12,7 +12,7 @@ import { Season } from '../../matches/entities/season.entity';
 import { User } from '../../users/entities/user.entity';
 
 @Entity('season_awards')
-@Unique(['seasonId', 'category', 'slot'])
+@Unique(['seasonId', 'category', 'slot', 'userId'])
 export class SeasonAward {
   @PrimaryGeneratedColumn('uuid')
   id!: string;

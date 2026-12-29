@@ -127,8 +127,8 @@ export class MatchesService {
       status: MatchStatus.DRAFT,
       startsAt,
       durationMinutes: dto.durationMinutes ?? 90,
-      playersPerSide: dto.playersPerSide ?? 10,
-      tactic: dto.tactic ?? DEFAULT_TACTIC,
+      playersPerSide: 10,
+      tactic: DEFAULT_TACTIC,
       location: dto.location ?? 'Praia de Piatã',
       title: dto.title ?? null,
       createdById,
@@ -166,10 +166,6 @@ export class MatchesService {
     if (dto.durationMinutes !== undefined) {
       match.durationMinutes = dto.durationMinutes;
     }
-    if (dto.playersPerSide !== undefined) {
-      match.playersPerSide = dto.playersPerSide;
-    }
-    if (dto.tactic !== undefined) match.tactic = dto.tactic;
     if (dto.location !== undefined) match.location = dto.location;
     if (dto.title !== undefined) match.title = dto.title;
     if (dto.notes !== undefined) match.notes = dto.notes;
@@ -182,12 +178,15 @@ export class MatchesService {
         await this.usersService.findById(dto.blueCaptainId);
       }
       match.blueCaptainId = dto.blueCaptainId;
+      // A relação carregada sobrescreveria a FK no save.
+      delete (match as Partial<Match>).blueCaptain;
     }
     if (dto.yellowCaptainId !== undefined) {
       if (dto.yellowCaptainId) {
         await this.usersService.findById(dto.yellowCaptainId);
       }
       match.yellowCaptainId = dto.yellowCaptainId;
+      delete (match as Partial<Match>).yellowCaptain;
     }
 
     if (

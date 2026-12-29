@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidBirthday } from './birthday';
 import {
   FeeStatus,
   GuestFeeStatus,
@@ -38,10 +39,22 @@ export const loginSchema = z.object({
 
 export type LoginInput = z.infer<typeof loginSchema>;
 
+export const birthdaySchema = z
+  .object({
+    day: z.number({ error: 'Informe o dia e o mês do aniversário' }),
+    month: z.number({ error: 'Informe o dia e o mês do aniversário' }),
+  })
+  .refine((value) => isValidBirthday(value.day, value.month), {
+    message: 'Data de aniversário inválida',
+  });
+
+const optionalBirthdaySchema = birthdaySchema.nullable().optional();
+
 export const createUserSchema = z.object({
   name: z.string().trim().min(2, 'Nome obrigatório').max(120),
   phone: phoneSchema,
   role: z.nativeEnum(UserRole),
+  birthday: optionalBirthdaySchema,
 });
 
 export type CreateUserInput = z.infer<typeof createUserSchema>;
@@ -71,6 +84,7 @@ export const completeOnboardingSchema = z.object({
     .trim()
     .min(1, 'Apelido obrigatório')
     .max(40, 'Apelido deve ter no máximo 40 caracteres'),
+  birthday: optionalBirthdaySchema,
   positions: z
     .array(z.nativeEnum(PlayerPosition))
     .max(3, 'No máximo 3 posições'),
@@ -110,6 +124,7 @@ export const updatePlayerProfileSchema = z.object({
     .max(40, 'Apelido deve ter no máximo 40 caracteres')
     .nullable()
     .optional(),
+  birthday: optionalBirthdaySchema,
   shirtNumber: shirtNumberSchema,
   baviShirtNumber: shirtNumberSchema,
   positions: z

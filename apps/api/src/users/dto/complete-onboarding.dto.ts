@@ -8,6 +8,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { BirthdayDto, OptionalBirthday } from './birthday.dto';
 
 export class CompleteOnboardingDto {
   @ApiProperty({ example: 'Ivan Capitão' })
@@ -31,4 +32,7 @@ export class CompleteOnboardingDto {
   @ApiProperty({ enum: HeartTeam })
   @IsEnum(HeartTeam)
   heartTeam!: HeartTeam;
+
+  @OptionalBirthday()
+  birthday?: BirthdayDto | null;
 }

@@ -4,7 +4,6 @@ import {
   CalendarDays,
   Home,
   Landmark,
-  Medal,
   Star,
   Trophy,
   User,
@@ -33,7 +32,6 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/mares", label: "Marés", icon: Waves, primary: true },
   { href: "/bavi", label: "BaVi", icon: Trophy },
   { href: "/rankings", label: "Rankings", icon: Star },
-  { href: "/melhores", label: "Melhores", icon: Medal },
   {
     href: "/financeiro",
     label: "Financeiro",
@@ -63,12 +61,21 @@ export function navItemsForUser(user: PublicUser | null): NavItem[] {
   });
 }
 
+export function canCreateMatch(user: PublicUser | null): boolean {
+  return user?.role === UserRole.DIRETORIA;
+}
+
+function isPrimary(item: NavItem, user: PublicUser | null): boolean {
+  // Com o botão + no centro, um quarto item equilibra os dois lados.
+  return Boolean(item.primary) || (canCreateMatch(user) && item.href === "/rankings");
+}
+
 export function primaryNavItems(user: PublicUser | null): NavItem[] {
-  return navItemsForUser(user).filter((item) => item.primary);
+  return navItemsForUser(user).filter((item) => isPrimary(item, user));
 }
 
 export function secondaryNavItems(user: PublicUser | null): NavItem[] {
-  return navItemsForUser(user).filter((item) => !item.primary);
+  return navItemsForUser(user).filter((item) => !isPrimary(item, user));
 }
 
 export function isNavActive(pathname: string, href: string): boolean {

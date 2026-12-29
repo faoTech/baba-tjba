@@ -1,5 +1,6 @@
 import { UserRole } from '@baba-tjba/shared';
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -29,7 +30,18 @@ export class AwardsController {
   constructor(private readonly awardsService: AwardsService) {}
 
   private year(query?: string): number {
-    return query ? Number(query) : new Date().getFullYear();
+    if (!query) return new Date().getFullYear();
+    const year = Number(query);
+    if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+      throw new BadRequestException('Ano inválido');
+    }
+    return year;
+  }
+
+  @Get('history')
+  @ApiOkResponse({ description: 'Histórico de edições publicadas' })
+  history() {
+    return this.awardsService.history();
   }
 
   @Get()

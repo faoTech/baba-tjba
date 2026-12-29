@@ -132,6 +132,9 @@ export class UsersService implements OnModuleInit {
     });
     const saved = await this.usersRepo.save(user);
     await this.profilesService.ensureForUser(saved.id, saved.role);
+    if (dto.birthday) {
+      await this.profilesService.update(saved.id, { birthday: dto.birthday });
+    }
     return {
       ...this.toPublic(saved),
       inviteUrl: this.inviteUrl(invite.token),
@@ -241,6 +244,7 @@ export class UsersService implements OnModuleInit {
 
     await this.profilesService.update(saved.id, {
       nickname: dto.nickname.trim(),
+      birthday: dto.birthday,
       positions,
       heartTeam: dto.heartTeam,
     });

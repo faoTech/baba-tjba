@@ -11,6 +11,12 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import {
+  BirthdayField,
+  birthdayPayload,
+  EMPTY_BIRTHDAY,
+  type BirthdayDraft,
+} from "@/components/birthday-field";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingScreen } from "@/components/loading-screen";
 import { PageHeader } from "@/components/page-header";
@@ -24,6 +30,13 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
@@ -41,6 +54,11 @@ const ROLE_OPTIONS = [
   UserRole.SOCIO_TORCEDOR,
   UserRole.DIRETORIA,
 ] as const;
+
+const ROLE_ITEMS = ROLE_OPTIONS.map((option) => ({
+  value: option as string,
+  label: ROLE_LABEL[option] ?? option,
+}));
 
 const STATUS_LABEL: Record<string, string> = {
   pendente: "Pendente",
@@ -74,6 +92,7 @@ export default function UsuariosPage() {
   const isDiretoria = user?.role === UserRole.DIRETORIA;
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [birthday, setBirthday] = useState<BirthdayDraft>(EMPTY_BIRTHDAY);
   const [role, setRole] = useState<UserRole>(UserRole.ASSOCIADO);
   const [query, setQuery] = useState("");
   const [invite, setInvite] = useState<CreatedInvite | null>(null);
@@ -86,7 +105,12 @@ export default function UsuariosPage() {
 
   const createMutation = useMutation({
     mutationFn: () => {
-      const parsed = createUserSchema.safeParse({ name, phone, role });
+      const parsed = createUserSchema.safeParse({
+        name,
+        phone,
+        role,
+        birthday: birthdayPayload(birthday),
+      });
       if (!parsed.success) {
         throw new Error(parsed.error.issues[0]?.message ?? "Dados inválidos");
       }
@@ -96,6 +120,7 @@ export default function UsuariosPage() {
       setInvite(created);
       setName("");
       setPhone("");
+      setBirthday(EMPTY_BIRTHDAY);
       setRole(UserRole.ASSOCIADO);
       toast.success("Usuário cadastrado. Copie o link e o PIN.");
       void queryClient.invalidateQueries({ queryKey: ["users"] });
@@ -170,7 +195,7 @@ export default function UsuariosPage() {
             Novo usuário
           </CardTitle>
         </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-[1.2fr_1fr_1fr_auto]">
+        <CardContent className="grid gap-3 md:grid-cols-2">
           <div className="space-y-2">
             <Label htmlFor="novo-nome">Nome</Label>
             <Input
@@ -198,22 +223,34 @@ export default function UsuariosPage() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="novo-perfil">Perfil</Label>
-            <select
-              id="novo-perfil"
-              className="min-h-11 w-full rounded-lg border border-input bg-background px-3 text-sm font-semibold"
-              value={role}
-              onChange={(event) => setRole(event.target.value as UserRole)}
+            <Select
+              items={ROLE_ITEMS}
+              value={role as string}
+              onValueChange={(value) => {
+                if (typeof value === "string") setRole(value as UserRole);
+              }}
             >
-              {ROLE_OPTIONS.map((option) => (
-                <option key={option} value={option}>
-                  {ROLE_LABEL[option]}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="novo-perfil" className="min-h-11 w-full font-semibold">
+                <SelectValue placeholder="Perfil" />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {ROLE_ITEMS.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
+          <BirthdayField
+            id="novo-aniversario"
+            value={birthday}
+            onChange={setBirthday}
+            triggerClassName="min-h-11 font-semibold"
+          />
           <Button
             type="button"
-            className="min-h-11 self-end font-extrabold"
+            className="min-h-11 self-end font-extrabold md:col-span-2 md:justify-self-end"
             disabled={createMutation.isPending}
             onClick={() => createMutation.mutate()}
           >

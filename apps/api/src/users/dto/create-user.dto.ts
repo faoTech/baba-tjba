@@ -1,6 +1,7 @@
 import { UserRole } from '@baba-tjba/shared';
 import { ApiProperty } from '@nestjs/swagger';
 import { IsEnum, IsString, MaxLength, MinLength } from 'class-validator';
+import { BirthdayDto, OptionalBirthday } from './birthday.dto';
 
 export class CreateUserDto {
   @ApiProperty({ example: 'Ivan Capitão' })
@@ -18,4 +19,7 @@ export class CreateUserDto {
   @ApiProperty({ enum: UserRole, example: UserRole.ASSOCIADO })
   @IsEnum(UserRole)
   role!: UserRole;
+
+  @OptionalBirthday()
+  birthday?: BirthdayDto | null;
 }

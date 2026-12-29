@@ -16,17 +16,25 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import type { Socket } from "socket.io-client";
 import { AppShell } from "@/components/app-shell";
+import { EmptyState } from "@/components/empty-state";
 import { FitBadge } from "@/components/fit-badge";
 import { LoadingScreen } from "@/components/loading-screen";
 import { MatchStepper } from "@/components/match-stepper";
 import { PitchBoard } from "@/components/pitch-board";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   apiConfirmTeamTactic,
@@ -35,6 +43,8 @@ import {
   type LineupState,
 } from "@/lib/api";
 import { createLineupSocket } from "@/lib/lineup-socket";
+
+const TACTIC_ITEMS = AVAILABLE_TACTICS.map((t) => ({ value: t as string, label: t }));
 
 export default function EscalacaoPage() {
   const params = useParams<{ id: string }>();
@@ -256,6 +266,29 @@ export default function EscalacaoPage() {
       <h1 className="mt-4 font-[family-name:var(--font-display)] text-3xl font-extrabold text-baba-blue">
         Bate de times
       </h1>
+      {state && state.phase === "TACTICS" && state.status !== "PICKING" && (
+        <EmptyState
+          className="mt-6"
+          title="A tática é escolhida no bate de times"
+          description={
+            state.status === "DRAFT" || state.status === "ATTENDANCE"
+              ? "Defina os capitães, sorteie a moeda e inicie o bate para liberar a escolha."
+              : "Esta partida não está na etapa de bate de times."
+          }
+          action={
+            isDiretoria && state.status === "ATTENDANCE" ? (
+              <Link
+                href={`${base}/capitaes`}
+                className={`${buttonVariants()} min-h-11 font-extrabold`}
+              >
+                Capitães e moeda
+              </Link>
+            ) : undefined
+          }
+        />
+      )}
+
+      {(!state || state.phase !== "TACTICS" || state.status === "PICKING") && (
       <p className="text-sm font-semibold text-muted-foreground">
         Fase: <strong>{state?.phase ?? "…"}</strong>
         {state?.phase === "DRAFT" && (
@@ -265,8 +298,9 @@ export default function EscalacaoPage() {
           </>
         )}
       </p>
+      )}
 
-      {state?.phase === "TACTICS" && (
+      {state?.phase === "TACTICS" && state.status === "PICKING" && (
         <div
           className={
             isCaptainOnly ? "mt-6 space-y-4" : "mt-6 grid gap-4 md:grid-cols-2"
@@ -497,17 +531,24 @@ function TacticCard({
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         {canEdit && !confirmed ? (
-          <select
-            className="min-h-11 w-full rounded-md border border-input px-3 font-bold"
+          <Select
+            items={TACTIC_ITEMS}
             value={tactic}
-            onChange={(e) => setTactic(e.target.value)}
+            onValueChange={(value) => {
+              if (typeof value === "string") setTactic(value);
+            }}
           >
-            {AVAILABLE_TACTICS.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger aria-label={`Tática do ${title}`} className="min-h-11 w-full font-bold">
+              <SelectValue placeholder="Tática" />
+            </SelectTrigger>
+            <SelectContent alignItemWithTrigger={false}>
+              {TACTIC_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         ) : (
           <p className="text-lg font-extrabold">{tactic}</p>
         )}

@@ -11,6 +11,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import {
+  BirthdayField,
+  birthdayPayload,
+  EMPTY_BIRTHDAY,
+  toBirthdayDraft,
+  type BirthdayDraft,
+} from "@/components/birthday-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRequireAuth } from "@/hooks/use-require-auth";
@@ -55,6 +62,7 @@ export default function PerfilPage() {
   const setUser = useAuthStore((s) => s.setUser);
   const [name, setName] = useState("");
   const [nickname, setNickname] = useState("");
+  const [birthday, setBirthday] = useState<BirthdayDraft>(EMPTY_BIRTHDAY);
   const [shirtNumber, setShirtNumber] = useState("");
   const [baviShirtNumber, setBaviShirtNumber] = useState("");
   const [positions, setPositions] = useState<string[]>([]);
@@ -73,6 +81,7 @@ export default function PerfilPage() {
   useEffect(() => {
     if (profileQuery.data) {
       setNickname(profileQuery.data.nickname ?? "");
+      setBirthday(toBirthdayDraft(profileQuery.data.birthday));
       setShirtNumber(
         profileQuery.data.shirtNumber != null
           ? String(profileQuery.data.shirtNumber)
@@ -98,6 +107,7 @@ export default function PerfilPage() {
       }
       const parsed = updatePlayerProfileSchema.safeParse({
         nickname: nickname.trim() ? nickname.trim() : null,
+        birthday: birthdayPayload(birthday),
         shirtNumber: parseOptionalShirt(shirtNumber),
         baviShirtNumber: parseOptionalShirt(baviShirtNumber),
         positions:
@@ -161,7 +171,7 @@ export default function PerfilPage() {
         Meu perfil
       </h1>
       <p className="mt-1 text-sm font-medium text-[var(--baba-ink)]/80">
-        Nome, apelido, camisa do Baba e camisa do BaVi.
+        Nome, apelido, aniversário, camisa do Baba e camisa do BaVi.
       </p>
 
       <section className="mt-6 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
@@ -192,6 +202,13 @@ export default function PerfilPage() {
               onChange={(event) => setNickname(event.target.value)}
             />
           </div>
+          <BirthdayField
+            id="perfil-aniversario"
+            value={birthday}
+            onChange={setBirthday}
+            className="gap-1.5"
+            labelClassName="font-bold text-[var(--baba-ink)]"
+          />
           <div className="grid gap-1.5">
             <Label
               htmlFor="perfil-camisa-baba"
@@ -207,7 +224,7 @@ export default function PerfilPage() {
               onChange={(event) => setShirtNumber(event.target.value)}
             />
           </div>
-          <div className="grid gap-1.5 sm:col-span-2">
+          <div className="grid gap-1.5">
             <Label
               htmlFor="perfil-camisa-bavi"
               className="font-bold text-[var(--baba-ink)]"

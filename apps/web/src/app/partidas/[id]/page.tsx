@@ -89,9 +89,10 @@ export default function PartidaDetailPage() {
     enabled: ready && Boolean(accessToken && matchParts),
     queryFn: () => apiTidesMonth(accessToken!, matchParts!.month),
   });
-  const matchTideDay = tidesQuery.data?.days.find(
-    (d) => d.day === matchParts?.day,
-  );
+  const matchTideDay =
+    tidesQuery.data?.year === matchParts?.year
+      ? tidesQuery.data?.days.find((d) => d.day === matchParts?.day)
+      : undefined;
 
   const presentUserIds = useMemo(
     () =>
@@ -264,16 +265,14 @@ export default function PartidaDetailPage() {
           </div>
           <PageHeader
             className="mt-3"
-            title={match.title || "Baba TJBA"}
+            title={match.type === "BAVI" ? match.title || "BaVi" : "Baba TJBA"}
             description={`${new Date(match.startsAt).toLocaleString("pt-BR")} · ${match.location}`}
           />
           <p className="mt-1 text-xs font-medium text-muted-foreground">
             Status{" "}
             <strong className="text-baba-ink">
               {matchStatusLabel(match.status)}
-            </strong>{" "}
-            ·{" "}
-            {match.playersPerSide}x{match.playersPerSide} · {match.tactic}
+            </strong>
           </p>
           {(match.blueCaptainName || match.yellowCaptainName) && (
             <p className="mt-1 text-xs font-medium text-muted-foreground">

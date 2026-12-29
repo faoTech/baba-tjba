@@ -21,6 +21,15 @@ export {
 } from './phone';
 
 export {
+  BIRTHDAY_MONTH_LABELS,
+  daysInBirthdayMonth,
+  isValidBirthday,
+} from './birthday';
+
+export type { Birthday } from './birthday';
+
+export {
+  birthdaySchema,
   loginSchema,
   createUserSchema,
   changePasswordSchema,

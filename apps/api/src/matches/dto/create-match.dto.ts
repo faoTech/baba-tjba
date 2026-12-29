@@ -29,19 +29,6 @@ export class CreateMatchDto {
   @Max(240)
   durationMinutes?: number;
 
-  @ApiPropertyOptional({ example: 10 })
-  @IsOptional()
-  @IsInt()
-  @Min(5)
-  @Max(11)
-  playersPerSide?: number;
-
-  @ApiPropertyOptional({ example: '4-3-3' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(16)
-  tactic?: string;
-
   @ApiPropertyOptional({ example: 'Praia de Piatã' })
   @IsOptional()
   @IsString()

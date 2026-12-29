@@ -30,6 +30,9 @@ export class VotingSession {
   @Column({ length: 160, default: 'Melhores do Ano' })
   title!: string;
 
+  @Column({ name: 'published_at', type: 'timestamptz', nullable: true })
+  publishedAt!: Date | null;
+
   @OneToMany(() => AwardVote, (vote) => vote.session)
   votes!: AwardVote[];
 

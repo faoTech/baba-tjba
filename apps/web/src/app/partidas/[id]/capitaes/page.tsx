@@ -17,6 +17,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
@@ -75,6 +82,13 @@ export default function CapitaesPage() {
   const members = (attendanceQuery.data ?? []).filter(
     (a) => a.kind === "MEMBER" && a.userId,
   );
+  const captainItems = (excludeId?: string | null) =>
+    members
+      .filter((m) => m.userId !== excludeId)
+      .map((m) => ({
+        value: m.userId!,
+        label: `#${m.arrivalOrder} ${m.userName}`,
+      }));
 
   const base = `/partidas/${matchId}`;
   const steps = [
@@ -150,25 +164,17 @@ export default function CapitaesPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <select
-              className="min-h-11 w-full rounded-md border border-input px-3 font-semibold"
-              value={match?.blueCaptainId ?? ""}
-              onChange={(e) =>
+            <CaptainSelect
+              label={`Capitão ${match?.blueTeamColor ?? ""}`}
+              items={captainItems(match?.yellowCaptainId)}
+              value={match?.blueCaptainId ?? null}
+              onChange={(value) =>
                 updateCaptains.mutate({
-                  blueCaptainId: e.target.value || null,
+                  blueCaptainId: value,
                   yellowCaptainId: match?.yellowCaptainId,
                 })
               }
-            >
-              <option value="">Selecionar…</option>
-              {members
-                .filter((m) => m.userId !== match?.yellowCaptainId)
-                .map((m) => (
-                  <option key={m.id} value={m.userId!}>
-                    #{m.arrivalOrder} {m.userName}
-                  </option>
-                ))}
-            </select>
+            />
           </CardContent>
         </Card>
         <Card className="border-2 border-baba-blue/20">
@@ -178,25 +184,17 @@ export default function CapitaesPage() {
             </CardTitle>
           </CardHeader>
           <CardContent>
-            <select
-              className="min-h-11 w-full rounded-md border border-input px-3 font-semibold"
-              value={match?.yellowCaptainId ?? ""}
-              onChange={(e) =>
+            <CaptainSelect
+              label={`Capitão ${match?.yellowTeamColor ?? ""}`}
+              items={captainItems(match?.blueCaptainId)}
+              value={match?.yellowCaptainId ?? null}
+              onChange={(value) =>
                 updateCaptains.mutate({
-                  yellowCaptainId: e.target.value || null,
+                  yellowCaptainId: value,
                   blueCaptainId: match?.blueCaptainId,
                 })
               }
-            >
-              <option value="">Selecionar…</option>
-              {members
-                .filter((m) => m.userId !== match?.blueCaptainId)
-                .map((m) => (
-                  <option key={m.id} value={m.userId!}>
-                    #{m.arrivalOrder} {m.userName}
-                  </option>
-                ))}
-            </select>
+            />
           </CardContent>
         </Card>
       </div>
@@ -226,5 +224,45 @@ export default function CapitaesPage() {
         {startPicking.isPending ? "Iniciando…" : "Iniciar bate de times"}
       </Button>
     </AppShell>
+  );
+}
+
+const NO_CAPTAIN = "none";
+
+function CaptainSelect({
+  label,
+  items,
+  value,
+  onChange,
+}: {
+  label: string;
+  items: { value: string; label: string }[];
+  value: string | null;
+  onChange: (value: string | null) => void;
+}) {
+  const options = value
+    ? [{ value: NO_CAPTAIN, label: "Remover capitão" }, ...items]
+    : items;
+  return (
+    <Select
+      items={options}
+      value={value}
+      disabled={options.length === 0}
+      onValueChange={(next) => {
+        if (typeof next !== "string" || next === value) return;
+        onChange(next === NO_CAPTAIN ? null : next);
+      }}
+    >
+      <SelectTrigger aria-label={label} className="min-h-11 w-full font-semibold">
+        <SelectValue placeholder={options.length ? "Selecionar…" : "Nenhum jogador disponível"} />
+      </SelectTrigger>
+      <SelectContent alignItemWithTrigger={false}>
+        {options.map((item) => (
+          <SelectItem key={item.value} value={item.value}>
+            {item.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }

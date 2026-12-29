@@ -2,12 +2,24 @@
 
 import { usePathname } from "next/navigation";
 import type { PublicUser } from "@/lib/api";
-import { primaryNavItems } from "@/lib/nav-config";
+import { canCreateMatch, primaryNavItems, type NavItem } from "@/lib/nav-config";
+import { CreateMatchSheet } from "@/components/create-match-sheet";
 import { NavLink } from "@/components/layout/nav-link";
 
 export function BottomNav({ user }: { user: PublicUser }) {
   const pathname = usePathname();
   const items = primaryNavItems(user);
+  const middle = Math.ceil(items.length / 2);
+
+  const renderItems = (list: NavItem[]) =>
+    list.map((item) => (
+      <NavLink
+        key={item.href}
+        item={item}
+        pathname={pathname}
+        variant="bottom"
+      />
+    ));
 
   return (
     <nav
@@ -15,14 +27,17 @@ export function BottomNav({ user }: { user: PublicUser }) {
       aria-label="Navegação principal"
     >
       <div className="mx-auto flex max-w-3xl items-stretch justify-around px-1">
-        {items.map((item) => (
-          <NavLink
-            key={item.href}
-            item={item}
-            pathname={pathname}
-            variant="bottom"
-          />
-        ))}
+        {canCreateMatch(user) ? (
+          <>
+            <div className="flex flex-1 basis-0">{renderItems(items.slice(0, middle))}</div>
+            <div className="flex shrink-0 justify-center px-1">
+              <CreateMatchSheet variant="nav" />
+            </div>
+            <div className="flex flex-1 basis-0">{renderItems(items.slice(middle))}</div>
+          </>
+        ) : (
+          renderItems(items)
+        )}
       </div>
     </nav>
   );

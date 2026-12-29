@@ -37,19 +37,6 @@ export class UpdateMatchDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @IsInt()
-  @Min(5)
-  @Max(11)
-  playersPerSide?: number;
-
-  @ApiPropertyOptional()
-  @IsOptional()
-  @IsString()
-  @MaxLength(16)
-  tactic?: string;
-
-  @ApiPropertyOptional()
-  @IsOptional()
   @IsString()
   @MaxLength(120)
   location?: string;

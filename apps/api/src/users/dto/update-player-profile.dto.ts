@@ -12,6 +12,7 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import { BirthdayDto, OptionalBirthday } from './birthday.dto';
 
 export class UpdatePlayerProfileDto {
   @ApiPropertyOptional({ nullable: true, maxLength: 40 })
@@ -53,4 +54,7 @@ export class UpdatePlayerProfileDto {
   @ValidateIf((_, value) => value !== null)
   @IsEnum(HeartTeam)
   heartTeam?: HeartTeam | null;
+
+  @OptionalBirthday()
+  birthday?: BirthdayDto | null;
 }

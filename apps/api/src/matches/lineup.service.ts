@@ -388,7 +388,12 @@ export class LineupService {
     tactic: string,
     user: User,
   ): Promise<LineupState> {
-    const match = await this.ensurePicking(matchId);
+    const match = await this.matchesService.findById(matchId);
+    if (match.status !== MatchStatus.PICKING) {
+      throw new BadRequestException(
+        'A tática só pode ser definida durante o bate de times',
+      );
+    }
     if (!this.canPick(user, match, team)) {
       throw new ForbiddenException('Sem permissão para definir tática deste time');
     }
@@ -581,7 +586,7 @@ export class LineupService {
     tactic: string,
     user: User,
   ): Promise<LineupState> {
-    const match = await this.ensurePicking(matchId);
+    const match = await this.matchesService.findById(matchId);
     const { home } = this.homeAwayColors(match);
     return this.confirmTeamTactic(matchId, home, tactic, user);
   }

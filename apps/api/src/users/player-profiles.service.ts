@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { HeartTeam, PlayerPosition, UserRole } from '@baba-tjba/shared';
+import { Birthday, HeartTeam, PlayerPosition, UserRole } from '@baba-tjba/shared';
 import { In, Repository } from 'typeorm';
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto';
 import { PlayerProfile } from './entities/player-profile.entity';
@@ -9,6 +9,7 @@ export type PublicPlayerProfile = {
   id: string;
   userId: string;
   nickname: string | null;
+  birthday: Birthday | null;
   shirtNumber: number | null;
   baviShirtNumber: number | null;
   positions: PlayerPosition[];
@@ -29,6 +30,10 @@ export class PlayerProfilesService {
       id: profile.id,
       userId: profile.userId,
       nickname: profile.nickname,
+      birthday:
+        profile.birthdayDay != null && profile.birthdayMonth != null
+          ? { day: profile.birthdayDay, month: profile.birthdayMonth }
+          : null,
       shirtNumber: profile.shirtNumber,
       baviShirtNumber: profile.baviShirtNumber,
       positions: profile.positions ?? [],
@@ -47,6 +52,8 @@ export class PlayerProfilesService {
       profile = this.profilesRepo.create({
         userId,
         nickname: null,
+        birthdayDay: null,
+        birthdayMonth: null,
         shirtNumber: null,
         baviShirtNumber: null,
         positions: role === UserRole.GOLEIRO ? [PlayerPosition.GK] : [],
@@ -85,6 +92,10 @@ export class PlayerProfilesService {
     if (dto.nickname !== undefined) {
       const nickname = dto.nickname?.trim() ?? '';
       profile.nickname = nickname ? nickname : null;
+    }
+    if (dto.birthday !== undefined) {
+      profile.birthdayDay = dto.birthday?.day ?? null;
+      profile.birthdayMonth = dto.birthday?.month ?? null;
     }
     if (dto.shirtNumber !== undefined) {
       profile.shirtNumber = dto.shirtNumber;

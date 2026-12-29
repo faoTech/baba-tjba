@@ -53,7 +53,6 @@ export class ShareService {
       `📍 ${match.location}`,
       `📅 ${dateStr}`,
       `🕖 ${timeStr}`,
-      `👕 ${match.playersPerSide} de cada lado · ${match.tactic}`,
       captains,
       '',
       '_Futebol é amizade!_',

@@ -3,13 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString, IsUUID, MaxLength } from 'class-validator';
 
 export class CastVoteDto {
-  @ApiProperty({
-    enum: [
-      AwardCategory.BEST_PLAYER,
-      AwardCategory.BEST_CAPTAIN,
-      AwardCategory.BEST_XI,
-    ],
-  })
+  @ApiProperty({ enum: [AwardCategory.BEST_XI, AwardCategory.FAIR_PLAY] })
   @IsEnum(AwardCategory)
   category!: AwardCategory;
 

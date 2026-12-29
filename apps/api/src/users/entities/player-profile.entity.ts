@@ -25,6 +25,12 @@ export class PlayerProfile {
   @Column({ type: 'varchar', length: 40, nullable: true })
   nickname!: string | null;
 
+  @Column({ name: 'birthday_day', type: 'smallint', nullable: true })
+  birthdayDay!: number | null;
+
+  @Column({ name: 'birthday_month', type: 'smallint', nullable: true })
+  birthdayMonth!: number | null;
+
   @Column({ name: 'shirt_number', type: 'int', nullable: true })
   shirtNumber!: number | null;
 

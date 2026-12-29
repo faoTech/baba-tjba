@@ -12,13 +12,23 @@ import {
 } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RankingsService } from './rankings.service';
+import { SeasonsService } from './seasons.service';
 
 @ApiTags('rankings')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller('rankings')
 export class RankingsController {
-  constructor(private readonly rankingsService: RankingsService) {}
+  constructor(
+    private readonly rankingsService: RankingsService,
+    private readonly seasonsService: SeasonsService,
+  ) {}
+
+  @Get('years')
+  @ApiOkResponse({ description: 'Temporadas disponíveis' })
+  years() {
+    return this.seasonsService.listYears();
+  }
 
   @Get()
   @ApiQuery({ name: 'year', required: false })
