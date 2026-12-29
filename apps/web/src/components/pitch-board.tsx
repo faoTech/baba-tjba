@@ -1,6 +1,7 @@
 "use client";
 
 import { pitchLayoutForTactic } from "@baba-tjba/shared";
+import { ClubCrest, baviClub } from "@/components/bavi/bavi-teams";
 import type { PositionFitLevel } from "@/lib/api";
 import type { PublicMatchPlayer } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -59,23 +60,27 @@ export function PitchBoard({
     }
   }
   const bench = players.filter((p) => !p.slot);
+  const club = baviClub(teamColor);
+  const heading = club && /^Time /.test(teamLabel) && teamLabel !== "Time da vez" ? club.name : teamLabel;
   const chip =
-    accent === "blue"
+    club?.chip ??
+    (accent === "blue"
       ? "bg-baba-blue text-white"
-      : "bg-baba-yellow text-baba-blue-deep";
+      : "bg-baba-yellow text-baba-blue-deep");
 
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <h3 className="font-[family-name:var(--font-display)] text-lg font-extrabold text-baba-blue">
-          {teamLabel}
+        <h3 className={cn("flex items-center gap-2 font-[family-name:var(--font-display)] text-lg font-extrabold", club?.text ?? "text-baba-blue")}>
+          <ClubCrest club={teamColor} size={32} />
+          {heading}
         </h3>
         <span className={cn("rounded-md px-2 py-1 text-xs font-extrabold", chip)}>
-          {teamColor} · {tactic}
+          {heading === club?.name ? tactic : `${club?.name ?? teamColor} · ${tactic}`}
         </span>
       </div>
 
-      <div className="relative aspect-[3/4] w-full overflow-hidden rounded-xl border-4 border-white shadow-inner">
+      <div className={cn("relative aspect-[3/4] w-full overflow-hidden rounded-xl border-4 shadow-inner", club?.border ?? "border-white")}>
         <div
           className="absolute inset-0"
           style={{

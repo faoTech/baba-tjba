@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { ClubCrest, baviClub, teamName } from "@/components/bavi/bavi-teams";
 import { CoinToss } from "@/components/coin-toss";
 import { LoadingScreen } from "@/components/loading-screen";
 import { MatchStepper } from "@/components/match-stepper";
@@ -157,15 +158,16 @@ export default function CapitaesPage() {
       />
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
-        <Card className="border-2 border-baba-blue/20">
+        <Card className={`border-2 ${baviClub(match?.blueTeamColor)?.border ?? "border-baba-blue/20"}`}>
           <CardHeader>
-            <CardTitle className="text-sm font-extrabold uppercase text-baba-blue">
-              Capitão {match?.blueTeamColor}
+            <CardTitle className={`flex items-center gap-2 text-sm font-extrabold uppercase ${baviClub(match?.blueTeamColor)?.text ?? "text-baba-blue"}`}>
+              <ClubCrest club={match?.blueTeamColor} size={36} />
+              Capitão {teamName(match?.blueTeamColor)}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <CaptainSelect
-              label={`Capitão ${match?.blueTeamColor ?? ""}`}
+              label={`Capitão ${teamName(match?.blueTeamColor)}`}
               items={captainItems(match?.yellowCaptainId)}
               value={match?.blueCaptainId ?? null}
               onChange={(value) =>
@@ -177,15 +179,16 @@ export default function CapitaesPage() {
             />
           </CardContent>
         </Card>
-        <Card className="border-2 border-baba-blue/20">
+        <Card className={`border-2 ${baviClub(match?.yellowTeamColor)?.border ?? "border-baba-blue/20"}`}>
           <CardHeader>
-            <CardTitle className="text-sm font-extrabold uppercase text-baba-blue">
-              Capitão {match?.yellowTeamColor}
+            <CardTitle className={`flex items-center gap-2 text-sm font-extrabold uppercase ${baviClub(match?.yellowTeamColor)?.text ?? "text-baba-blue"}`}>
+              <ClubCrest club={match?.yellowTeamColor} size={36} />
+              Capitão {teamName(match?.yellowTeamColor)}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <CaptainSelect
-              label={`Capitão ${match?.yellowTeamColor ?? ""}`}
+              label={`Capitão ${teamName(match?.yellowTeamColor)}`}
               items={captainItems(match?.blueCaptainId)}
               value={match?.yellowCaptainId ?? null}
               onChange={(value) =>
@@ -201,8 +204,8 @@ export default function CapitaesPage() {
 
       <div className="mt-8">
         <CoinToss
-          blueLabel={`Time ${match?.blueTeamColor}`}
-          yellowLabel={`Time ${match?.yellowTeamColor}`}
+          blueLabel={teamName(match?.blueTeamColor, `Time ${match?.blueTeamColor}`)}
+          yellowLabel={teamName(match?.yellowTeamColor, `Time ${match?.yellowTeamColor}`)}
           winnerTeam={match?.firstPickTeam ?? null}
           blueTeamColor={match?.blueTeamColor ?? "BLUE"}
           yellowTeamColor={match?.yellowTeamColor ?? "YELLOW"}

@@ -50,6 +50,7 @@ export class ShareService {
 
     const whatsappText = [
       `⚽ *${title}*`,
+      match.type === 'BAVI' ? '🔵⚪🔴 Bahia × Vitória 🔴⚫' : '',
       `📍 ${match.location}`,
       `📅 ${dateStr}`,
       `🕖 ${timeStr}`,

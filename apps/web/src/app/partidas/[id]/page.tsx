@@ -8,6 +8,7 @@ import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { BaviMatchup, isBaviMatchup } from "@/components/bavi/bavi-teams";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingScreen } from "@/components/loading-screen";
 import { Badge } from "@/components/ui/badge";
@@ -37,6 +38,7 @@ import {
   apiGetMatch,
   apiListAttendance,
   apiListUsers,
+  apiGetScoreboard,
   apiOpenAttendance,
   apiRefreshAttendanceEligibility,
   apiRemoveAttendance,
@@ -67,6 +69,19 @@ export default function PartidaDetailPage() {
     queryKey: ["match", matchId],
     enabled: ready && Boolean(accessToken && matchId),
     queryFn: () => apiGetMatch(accessToken!, matchId),
+  });
+
+  const isBavi = isBaviMatchup(
+    matchQuery.data?.blueTeamColor,
+    matchQuery.data?.yellowTeamColor,
+  );
+  const scoreQuery = useQuery({
+    queryKey: ["scoreboard", matchId],
+    enabled:
+      isBavi &&
+      Boolean(accessToken) &&
+      (matchQuery.data?.status === "LIVE" || matchQuery.data?.status === "FINISHED"),
+    queryFn: () => apiGetScoreboard(accessToken!, matchId),
   });
 
   const attendanceQuery = useQuery({
@@ -265,7 +280,7 @@ export default function PartidaDetailPage() {
           </div>
           <PageHeader
             className="mt-3"
-            title={match.type === "BAVI" ? match.title || "BaVi" : "Baba TJBA"}
+            title={match.title || (match.type === "BAVI" ? "BaVi" : "Baba TJBA")}
             description={`${new Date(match.startsAt).toLocaleString("pt-BR")} · ${match.location}`}
           />
           <p className="mt-1 text-xs font-medium text-muted-foreground">
@@ -274,7 +289,25 @@ export default function PartidaDetailPage() {
               {matchStatusLabel(match.status)}
             </strong>
           </p>
-          {(match.blueCaptainName || match.yellowCaptainName) && (
+          {isBavi && (
+            <BaviMatchup
+              className="mt-3"
+              left={{
+                club: match.blueTeamColor,
+                detail: match.blueCaptainName && `Cap. ${match.blueCaptainName}`,
+              }}
+              right={{
+                club: match.yellowTeamColor,
+                detail: match.yellowCaptainName && `Cap. ${match.yellowCaptainName}`,
+              }}
+              center={
+                scoreQuery.data
+                  ? `${scoreQuery.data.blueScore} × ${scoreQuery.data.yellowScore}`
+                  : "×"
+              }
+            />
+          )}
+          {!isBavi && (match.blueCaptainName || match.yellowCaptainName) && (
             <p className="mt-1 text-xs font-medium text-muted-foreground">
               Capitães: {match.blueCaptainName ?? "—"} ×{" "}
               {match.yellowCaptainName ?? "—"}

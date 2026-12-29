@@ -11,6 +11,7 @@
     "lint": "turbo run lint",
     "dev:api": "npm run dev -w @baba-tjba/api",
     "dev:web": "npm run dev -w @baba-tjba/web",
+    "seed:profiles": "npm run seed:profiles -w @baba-tjba/api",
     "build:shared": "npm run build -w @baba-tjba/shared"
   },
   "devDependencies": {

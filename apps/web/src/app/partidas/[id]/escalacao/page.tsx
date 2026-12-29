@@ -16,6 +16,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import type { Socket } from "socket.io-client";
 import { AppShell } from "@/components/app-shell";
+import { ClubCrest, baviClub, teamName } from "@/components/bavi/bavi-teams";
 import { EmptyState } from "@/components/empty-state";
 import { FitBadge } from "@/components/fit-badge";
 import { LoadingScreen } from "@/components/loading-screen";
@@ -197,7 +198,7 @@ export default function EscalacaoPage() {
   ];
 
   const turnLabel = state
-    ? `Vez do time ${state.currentTurn}${
+    ? `Vez do ${teamName(state.currentTurn, `time ${state.currentTurn}`)}${
         state.currentTurn === state.blueTeamColor
           ? state.blueCaptainName
             ? ` (${state.blueCaptainName})`
@@ -294,7 +295,9 @@ export default function EscalacaoPage() {
         {state?.phase === "DRAFT" && (
           <>
             {" "}
-            · <strong>{turnLabel}</strong>
+            ·{" "}
+            <ClubCrest club={state.currentTurn} size={20} className="mr-1 inline-block align-middle" />
+            <strong>{turnLabel}</strong>
           </>
         )}
       </p>
@@ -516,6 +519,8 @@ function TacticCard({
     setTactic(initialTactic || DEFAULT_TACTIC);
   }, [initialTactic]);
 
+  const teamColor = title.replace("Time ", "");
+  const club = baviClub(teamColor);
   const captainSlot = captainSlotForTactic(tactic);
   const preview =
     captainName && !confirmed
@@ -523,10 +528,11 @@ function TacticCard({
       : undefined;
 
   return (
-    <Card className="border-2 border-baba-blue/20">
+    <Card className={`border-2 ${club?.border ?? "border-baba-blue/20"}`}>
       <CardHeader>
-        <CardTitle className="text-sm font-extrabold uppercase text-baba-blue">
-          {title}
+        <CardTitle className={`flex items-center gap-2 text-sm font-extrabold uppercase ${club?.text ?? "text-baba-blue"}`}>
+          <ClubCrest club={teamColor} size={28} />
+          {club?.name ?? title}
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
@@ -538,7 +544,7 @@ function TacticCard({
               if (typeof value === "string") setTactic(value);
             }}
           >
-            <SelectTrigger aria-label={`Tática do ${title}`} className="min-h-11 w-full font-bold">
+            <SelectTrigger aria-label={`Tática do ${club?.name ?? title}`} className="min-h-11 w-full font-bold">
               <SelectValue placeholder="Tática" />
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false}>

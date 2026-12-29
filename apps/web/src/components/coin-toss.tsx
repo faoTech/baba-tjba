@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ClubCrest, baviClub } from "@/components/bavi/bavi-teams";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -37,6 +38,7 @@ export function CoinToss({
   }
 
   const display = localWinner ?? winnerTeam;
+  const club = spinning ? null : baviClub(display);
 
   return (
     <div className="flex flex-col items-center gap-4 rounded-xl border-2 border-baba-blue/20 bg-card p-6">
@@ -44,14 +46,17 @@ export function CoinToss({
         className={cn(
           "flex h-24 w-24 items-center justify-center rounded-full border-4 border-baba-yellow text-sm font-extrabold shadow-lg transition-transform duration-1000",
           spinning && "animate-spin",
-          display === blueTeamColor
+          club
+            ? "border-white"
+            : display === blueTeamColor
             ? "bg-baba-blue text-white"
             : display === yellowTeamColor
               ? "bg-baba-yellow text-baba-blue-deep"
               : "bg-muted text-muted-foreground",
         )}
+        style={club ? { background: club.background } : undefined}
       >
-        {spinning ? "…" : display ? "🪙" : "?"}
+        {spinning ? "…" : club ? <ClubCrest club={display} size={60} /> : display ? "🪙" : "?"}
       </div>
       {display ? (
         <p className="text-center text-sm font-bold text-baba-blue">

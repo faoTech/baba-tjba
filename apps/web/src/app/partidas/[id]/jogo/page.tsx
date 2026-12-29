@@ -8,6 +8,7 @@ import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { BaviMatchup, ClubCrest, isBaviMatchup, teamName } from "@/components/bavi/bavi-teams";
 import {
   Select,
   SelectContent,
@@ -78,7 +79,7 @@ export default function JogoPage() {
     () =>
       lineupPlayers.map((p) => ({
         value: p.attendanceId,
-        label: `${p.displayName} (${p.team})`,
+        label: `${p.displayName} (${teamName(p.team)})`,
       })),
     [lineupPlayers],
   );
@@ -181,6 +182,8 @@ export default function JogoPage() {
 
   const board = scoreQuery.data;
 
+  const isBavi = isBaviMatchup(board?.blueTeamColor, board?.yellowTeamColor);
+
   return (
     <AppShell>
       <Link
@@ -191,7 +194,18 @@ export default function JogoPage() {
         Partida
       </Link>
 
-      <div className="mt-4 rounded-2xl bg-[var(--baba-blue)] p-6 text-center text-white shadow-lg">
+      {isBavi && board && (
+        <BaviMatchup
+          className="mt-4"
+          left={{ club: board.blueTeamColor }}
+          right={{ club: board.yellowTeamColor }}
+          center={`${board.blueScore} × ${board.yellowScore}`}
+          label={`${matchStatusLabel(board.status)} · Placar`}
+        />
+      )}
+      <div className={isBavi ? "text-center text-white" : "mt-4 rounded-2xl bg-[var(--baba-blue)] p-6 text-center text-white shadow-lg"}>
+        {!isBavi && (
+        <>
         <p className="text-xs font-bold uppercase tracking-widest text-[var(--baba-yellow)]">
           {board?.status ? matchStatusLabel(board.status) : "…"} · Placar
         </p>
@@ -210,10 +224,13 @@ export default function JogoPage() {
             <p>{board?.yellowScore ?? 0}</p>
           </div>
         </div>
+        </>
+        )}
         <div className="mt-4 flex flex-wrap justify-center gap-2">
           <Link
             href={`/partidas/${matchId}/escalacao`}
-            className="rounded-md bg-white/15 px-3 py-2 text-xs font-bold"
+            className={`rounded-md px-3 py-2 text-xs font-bold ${isBavi ? "bg-baba-ink" : "bg-white/15"}`}
+
           >
             Escalação
           </Link>
@@ -331,8 +348,9 @@ export default function JogoPage() {
                       (assist. {event.relatedPlayerName})
                     </span>
                   )}
-                  <span className="ml-2 text-xs text-[var(--baba-ink)]/60">
-                    {event.team}
+                  <span className="ml-2 inline-flex items-center gap-1 align-middle text-xs text-[var(--baba-ink)]/60">
+                    <ClubCrest club={event.team} size={18} />
+                    {teamName(event.team)}
                   </span>
                 </span>
                 {isDiretoria && (

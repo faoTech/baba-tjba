@@ -6,6 +6,7 @@ import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import toast from "react-hot-toast";
+import { BaviMatchup } from "@/components/bavi/bavi-teams";
 import { TideDayOverview } from "@/components/tide-day-overview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -34,23 +35,35 @@ const MATCH_TYPE_ITEMS: { value: string; label: string }[] = [
   { value: MatchType.BAVI, label: "BaVi" },
 ];
 
-export function CreateMatchSheet({ variant }: { variant: "nav" | "header" }) {
+export function CreateMatchSheet({
+  variant,
+  baviOnly = false,
+}: {
+  variant: "nav" | "header";
+  baviOnly?: boolean;
+}) {
   const router = useRouter();
   const queryClient = useQueryClient();
   const accessToken = useAuthStore((s) => s.accessToken);
   const [open, setOpen] = useState(false);
-  const [matchType, setMatchType] = useState<MatchType>(MatchType.REGULAR);
+  const [matchType, setMatchType] = useState<MatchType>(
+    baviOnly ? MatchType.BAVI : MatchType.REGULAR,
+  );
   const [startsLocal, setStartsLocal] = useState("");
-  const [baviTitle, setBaviTitle] = useState("");
+  // null mantém o título padrão do tipo escolhido.
+  const [customTitle, setCustomTitle] = useState<string | null>(null);
   const isBavi = matchType === MatchType.BAVI;
-  const defaultBaviTitle = `BaVi ${(startsLocal ? new Date(startsLocal) : new Date()).getFullYear()}`;
+  const defaultTitle = isBavi
+    ? `BaVi ${(startsLocal ? new Date(startsLocal) : new Date()).getFullYear()}`
+    : "Baba TJBA";
+  const title = customTitle?.trim() || defaultTitle;
 
   const createMutation = useMutation({
     mutationFn: () => {
       if (!startsLocal) throw new Error("Informe data e hora");
       return apiCreateMatch(accessToken!, {
         startsAt: new Date(startsLocal).toISOString(),
-        title: isBavi ? baviTitle.trim() || defaultBaviTitle : undefined,
+        title,
         type: matchType,
         location: "Praia de Piatã",
       });
@@ -58,10 +71,11 @@ export function CreateMatchSheet({ variant }: { variant: "nav" | "header" }) {
     onSuccess: (match) => {
       toast.success(isBavi ? "BaVi criado" : "Partida criada");
       setOpen(false);
-      setMatchType(MatchType.REGULAR);
+      setMatchType(baviOnly ? MatchType.BAVI : MatchType.REGULAR);
       setStartsLocal("");
-      setBaviTitle("");
+      setCustomTitle(null);
       void queryClient.invalidateQueries({ queryKey: ["matches"] });
+      void queryClient.invalidateQueries({ queryKey: ["bavi"] });
       router.push(`/partidas/${match.id}`);
     },
     onError: (error) => {
@@ -87,12 +101,12 @@ export function CreateMatchSheet({ variant }: { variant: "nav" | "header" }) {
           render={
             <Button
               type="button"
-              className="hidden min-h-11 bg-baba-yellow px-4 font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90 md:inline-flex"
+              className={`min-h-11 bg-baba-yellow px-4 font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90 ${baviOnly ? "" : "hidden md:inline-flex"}`}
             />
           }
         >
           <Plus strokeWidth={3} aria-hidden />
-          Nova partida
+          {baviOnly ? "Novo BaVi" : "Nova partida"}
         </SheetTrigger>
       )}
       <SheetContent
@@ -101,7 +115,7 @@ export function CreateMatchSheet({ variant }: { variant: "nav" | "header" }) {
       >
         <SheetHeader>
           <SheetTitle className="font-[family-name:var(--font-display)] text-2xl font-extrabold text-baba-blue">
-            Nova partida
+            {baviOnly ? "Novo BaVi" : "Nova partida"}
           </SheetTitle>
           <SheetDescription className="font-medium">
             Praia de Piatã
@@ -115,6 +129,7 @@ export function CreateMatchSheet({ variant }: { variant: "nav" | "header" }) {
           }}
         >
           <div className="flex flex-col gap-4 px-4">
+            {!baviOnly && (
             <div className="flex flex-col gap-2">
               <Label htmlFor="match-type" className="text-xs font-bold">
                 Tipo
@@ -138,21 +153,21 @@ export function CreateMatchSheet({ variant }: { variant: "nav" | "header" }) {
                 </SelectContent>
               </Select>
             </div>
-            {isBavi && (
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="match-title" className="text-xs font-bold">
-                  Título do BaVi
-                </Label>
-                <Input
-                  id="match-title"
-                  className="min-h-11 font-semibold"
-                  maxLength={160}
-                  placeholder={defaultBaviTitle}
-                  value={baviTitle}
-                  onChange={(e) => setBaviTitle(e.target.value)}
-                />
-              </div>
             )}
+            {isBavi && <BaviMatchup compact label={title} />}
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="match-title" className="text-xs font-bold">
+                {isBavi ? "Título do BaVi" : "Título"}
+              </Label>
+              <Input
+                id="match-title"
+                className="min-h-11 font-semibold"
+                maxLength={160}
+                placeholder={defaultTitle}
+                value={customTitle ?? defaultTitle}
+                onChange={(e) => setCustomTitle(e.target.value)}
+              />
+            </div>
             <div className="flex flex-col gap-2">
               <Label htmlFor="match-starts" className="text-xs font-bold">
                 Data e hora
@@ -174,7 +189,7 @@ export function CreateMatchSheet({ variant }: { variant: "nav" | "header" }) {
             <Button
               type="submit"
               disabled={createMutation.isPending}
-              className="min-h-11 bg-baba-yellow font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90"
+              className={`min-h-11 font-extrabold ${isBavi ? "bg-[linear-gradient(90deg,#006cb5,#004a85_45%,#151515_55%,#c8101a)] text-white hover:opacity-90" : "bg-baba-yellow text-baba-blue-deep hover:bg-baba-yellow/90"}`}
             >
               {createMutation.isPending
                 ? "Criando…"

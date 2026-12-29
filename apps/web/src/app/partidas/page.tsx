@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
+import { ClubCrest } from "@/components/bavi/bavi-teams";
 import { CreateMatchSheet } from "@/components/create-match-sheet";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingScreen } from "@/components/loading-screen";
@@ -61,9 +62,8 @@ function MatchRow({ match }: { match: PublicMatch }) {
     hour: "2-digit",
     minute: "2-digit",
   });
-  const heading = isBavi
-    ? match.title || "BaVi"
-    : weekday.charAt(0).toUpperCase() + weekday.slice(1);
+  const heading = match.title || (isBavi ? "BaVi" : "Baba TJBA");
+  const dayLabel = weekday.charAt(0).toUpperCase() + weekday.slice(1);
 
   return (
     <Link
@@ -83,9 +83,17 @@ function MatchRow({ match }: { match: PublicMatch }) {
         </span>
       </div>
       <div className="min-w-0 flex-1">
-        <p className="truncate font-extrabold text-baba-blue">{heading}</p>
+        <div className="flex items-center gap-1.5">
+          {isBavi && (
+            <span className="flex shrink-0 items-center gap-0.5">
+              <ClubCrest club="BAHIA" size={20} />
+              <ClubCrest club="VITORIA" size={20} />
+            </span>
+          )}
+          <p className="truncate font-extrabold text-baba-blue">{heading}</p>
+        </div>
         <p className="text-sm font-semibold">
-          {time} · {match.location}
+          {dayLabel}, {time} · {match.location}
           {past && ` · ${starts.getFullYear()}`}
         </p>
         {(match.blueCaptainName || match.yellowCaptainName) && (

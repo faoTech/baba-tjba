@@ -104,6 +104,14 @@ Após a primeira subida da API com Postgres:
 
 Definidos em `.env` (`SEED_DIRETORIA_*`). Troque em produção.
 
+### Seed de perfis (dev)
+
+Preenche apelido, posições, time do coração e aniversário de todos os usuários. Dados já preenchidos são mantidos.
+
+```bash
+npm run seed:profiles
+```
+
 ### Auth API
 
 ```bash

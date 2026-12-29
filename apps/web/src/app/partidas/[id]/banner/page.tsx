@@ -9,6 +9,7 @@ import { useParams } from "next/navigation";
 import { useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { BaviMatchup, isBaviMatchup } from "@/components/bavi/bavi-teams";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { apiSharePayload } from "@/lib/api";
 
@@ -66,6 +67,7 @@ export default function BannerPage() {
 
   const p = shareQuery.data;
   const starts = p ? new Date(p.startsAt) : null;
+  const isBavi = isBaviMatchup(p?.blueTeamColor, p?.yellowTeamColor);
 
   return (
     <AppShell>
@@ -139,7 +141,15 @@ export default function BannerPage() {
                   })}
                 </p>
                 <p className="mt-4 text-sm font-bold">{p.location}</p>
-                {(p.blueCaptainName || p.yellowCaptainName) && (
+                {isBavi && (
+                  <BaviMatchup
+                    compact
+                    className="mt-5 w-full"
+                    left={{ club: p.blueTeamColor, detail: p.blueCaptainName }}
+                    right={{ club: p.yellowTeamColor, detail: p.yellowCaptainName }}
+                  />
+                )}
+                {!isBavi && (p.blueCaptainName || p.yellowCaptainName) && (
                   <div className="mt-5 w-full rounded-lg bg-black/25 px-3 py-3">
                     <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--baba-yellow)]">
                       Capitães
