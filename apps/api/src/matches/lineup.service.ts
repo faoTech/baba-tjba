@@ -204,9 +204,7 @@ export class LineupService {
           .map((a) => a.id),
       );
     }
-    const limit =
-      starterSlotsCount(this.tacticForSide(match, 'home')) +
-      starterSlotsCount(this.tacticForSide(match, 'away'));
+    const limit = match.playersPerSide * 2;
     const pool = queue.membersEligible
       .slice(0, limit)
       .filter((a) => !captains.has(a.userId) && !pickedIds.has(a.id));
@@ -230,20 +228,39 @@ export class LineupService {
     const bench = phase === 'READY';
     const isBavi = match.type === MatchType.BAVI;
     const pickable = await this.pickableIds(match, picked);
-    const canMove = (team: TeamColor) =>
-      (bench || this.openSlotsForTeam(match, team, picked).length > 0) &&
-      [...queue.membersEligible, ...queue.guests].some(
+    const canMove = (team: TeamColor) => {
+      const gkOpen =
+        bench ||
+        this.openSlotsForTeam(match, team, picked).some(
+          (slot) => slot.slotId === 'GK',
+        );
+      const fieldAvailable = [...queue.membersEligible, ...queue.guests].some(
         (a) =>
           !pickedIds.has(a.id) &&
           (!isBavi || this.allowedTeam(match, a) === team) &&
           (!pickable || pickable.has(a.id)),
       );
+      const gkAvailable =
+        gkOpen &&
+        queue.goalkeepers.some((a) => a.eligible && !pickedIds.has(a.id));
+      return (
+        (bench || this.openSlotsForTeam(match, team, picked).length > 0) &&
+        (fieldAvailable || gkAvailable)
+      );
+    };
     const other = turn === home ? away : home;
     return !canMove(turn) && canMove(other) ? other : turn;
   }
 
   private async assertCaptains(match: Match) {
     const manager = this.matchesRepo.manager;
+    for (const captainId of [match.blueCaptainId, match.yellowCaptainId]) {
+      if (!captainId) continue;
+      const captain = await manager.findOne(User, { where: { id: captainId } });
+      if (captain?.role === UserRole.GOLEIRO) {
+        throw new BadRequestException('Goleiro não pode ser capitão');
+      }
+    }
     await assertBaviTeam(
       manager,
       match,
@@ -284,7 +301,11 @@ export class LineupService {
   async getState(matchId: string): Promise<LineupState> {
     const match = await this.matchesService.findById(matchId);
     const queue = await this.attendanceService.pickQueue(matchId);
-    const availableOrdered = [...queue.membersEligible, ...queue.guests];
+    const availableOrdered = [
+      ...queue.membersEligible,
+      ...queue.guests,
+      ...queue.goalkeepers.filter((a) => a.eligible),
+    ];
 
     const picked = await this.playersRepo.find({
       where: { matchId },
@@ -307,12 +328,22 @@ export class LineupService {
     const pickable = await this.pickableIds(match, picked);
     const available: LineupAvailablePlayer[] = availableOrdered
       .filter((a) => !pickedIds.has(a.id))
-      .filter((a) => !isBavi || this.allowedTeam(match, a))
-      .filter((a) => !pickable || pickable.has(a.id))
+      .filter(
+        (a) =>
+          !isBavi ||
+          a.userRole === UserRole.GOLEIRO ||
+          this.allowedTeam(match, a),
+      )
+      .filter(
+        (a) =>
+          a.userRole === UserRole.GOLEIRO || !pickable || pickable.has(a.id),
+      )
       .map((a) => ({
         ...a,
         positions: a.userId ? (positionsMap.get(a.userId) ?? []) : [],
-        ...(isBavi ? { allowedTeam: this.allowedTeam(match, a)! } : {}),
+        ...(isBavi && a.userRole !== UserRole.GOLEIRO
+          ? { allowedTeam: this.allowedTeam(match, a)! }
+          : {}),
       }));
 
     const { home, away } = this.homeAwayColors(match);
@@ -456,6 +487,8 @@ export class LineupService {
   }
 
   async prepareStartPicking(matchId: string): Promise<Match> {
+    const current = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(current, 'lineup');
     const match = await this.validateStartPicking(matchId);
     match.status = MatchStatus.PICKING;
     match.blueTacticConfirmedAt = null;
@@ -470,6 +503,7 @@ export class LineupService {
       throw new ForbiddenException('Apenas diretoria pode sortear a moeda');
     }
     const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'lineup');
     if (match.status !== MatchStatus.ATTENDANCE) {
       throw new BadRequestException(
         'Moeda só pode ser sorteada com presença aberta',
@@ -555,6 +589,7 @@ export class LineupService {
     user: User,
   ): Promise<LineupState> {
     const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'lineup');
     if (match.status !== MatchStatus.PICKING) {
       throw new BadRequestException(
         'A tática só pode ser definida durante o bate de times',
@@ -608,6 +643,7 @@ export class LineupService {
 
   async ensurePicking(matchId: string): Promise<Match> {
     const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'lineup');
     if (
       match.status !== MatchStatus.PICKING &&
       match.status !== MatchStatus.ATTENDANCE
@@ -679,12 +715,17 @@ export class LineupService {
     if (!attendance) {
       throw new NotFoundException('Presença não encontrada');
     }
-    await assertBaviTeam(
-      this.matchesRepo.manager,
-      match,
-      team,
-      attendance.userId,
-    );
+    if (attendance.userRole !== UserRole.GOLEIRO) {
+      await assertBaviTeam(
+        this.matchesRepo.manager,
+        match,
+        team,
+        attendance.userId,
+      );
+    }
+    if (attendance.userRole === UserRole.GOLEIRO && !bench && slot !== 'GK') {
+      throw new BadRequestException('Goleiro só pode ser escalado no gol');
+    }
     if (attendance.kind === 'MEMBER' && !attendance.eligible) {
       throw new BadRequestException('Jogador não elegível (mensalidade)');
     }
@@ -702,7 +743,11 @@ export class LineupService {
     }
 
     const pickable = await this.pickableIds(match, pickedRows);
-    if (pickable && !pickable.has(attendanceId)) {
+    if (
+      attendance.userRole !== UserRole.GOLEIRO &&
+      pickable &&
+      !pickable.has(attendanceId)
+    ) {
       throw new BadRequestException(
         bench
           ? 'Jogador não está disponível para o banco'
@@ -812,6 +857,7 @@ export class LineupService {
     user: User,
   ): Promise<LineupState> {
     const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'lineup');
     if (match.status !== MatchStatus.PICKING) {
       throw new BadRequestException(
         'A posição do capitão só pode mudar durante o bate',
@@ -861,6 +907,7 @@ export class LineupService {
     user: User,
   ): Promise<LineupState> {
     const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'lineup');
     if (match.status !== MatchStatus.PICKING) {
       throw new BadRequestException(
         'A posição só pode mudar durante o bate de times',
@@ -891,6 +938,19 @@ export class LineupService {
       throw new BadRequestException('Não há jogador nessa posição');
     }
     const target = picked.find((p) => p.team === team && p.slot === toSlot);
+    const attendanceList = await this.attendanceService.listByMatch(matchId);
+    const roleOf = (attendanceId: string) =>
+      attendanceList.find((row) => row.id === attendanceId)?.userRole;
+    if (roleOf(moving.attendanceId) === UserRole.GOLEIRO && toSlot !== 'GK') {
+      throw new BadRequestException('Goleiro só pode ser escalado no gol');
+    }
+    if (
+      target &&
+      roleOf(target.attendanceId) === UserRole.GOLEIRO &&
+      fromSlot !== 'GK'
+    ) {
+      throw new BadRequestException('Goleiro só pode ser escalado no gol');
+    }
     if (target) {
       moving.slot = toSlot;
       target.slot = fromSlot;
@@ -935,7 +995,10 @@ export class LineupService {
     });
     const { home, away } = this.homeAwayColors(match);
     let team = this.inferTurn(match, picked);
-    if (match.type === MatchType.BAVI) {
+    if (
+      match.type === MatchType.BAVI &&
+      attendance.userRole !== UserRole.GOLEIRO
+    ) {
       const allowed = this.allowedTeam(match, attendance);
       if (!allowed) return;
       team = allowed;

@@ -108,7 +108,9 @@ function MatchRow({ match }: { match: PublicMatch }) {
             ? "bg-muted text-muted-foreground"
             : match.status === MatchStatus.LIVE
               ? "bg-emerald-600 text-white"
-              : "bg-baba-blue text-white"
+              : match.status === MatchStatus.FINALIZED
+                ? "bg-baba-yellow text-baba-blue-deep"
+                : "bg-baba-blue text-white"
         }`}
       >
         {matchStatusLabel(match.status)}
@@ -138,7 +140,10 @@ export default function PartidasPage() {
     .sort(
       (a, b) =>
         Number(b.status === MatchStatus.LIVE) -
-          Number(a.status === MatchStatus.LIVE) || time(a) - time(b),
+          Number(a.status === MatchStatus.LIVE) ||
+        Number(b.status === MatchStatus.FINALIZED) -
+          Number(a.status === MatchStatus.FINALIZED) ||
+        time(a) - time(b),
     );
   const history = matches.filter(isHistory).sort((a, b) => time(b) - time(a));
 

@@ -330,6 +330,11 @@ export default function UsuariosPage() {
                 ))}
               </SelectContent>
             </Select>
+            {role === UserRole.GOLEIRO && (
+              <p className="text-xs font-semibold text-muted-foreground">
+                Posição definida automaticamente: Goleiro.
+              </p>
+            )}
           </div>
           <BirthdayField
             id="novo-aniversario"

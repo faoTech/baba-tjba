@@ -24,6 +24,7 @@
   --secondary-foreground: var(--baba-blue-deep);
   --muted: #ebe6d9;
   --muted-foreground: #2a4068;
+  --placeholder: #8b97ad;
   --accent: var(--baba-yellow);
   --accent-foreground: var(--baba-blue-deep);
   --destructive: oklch(0.577 0.245 27.325);
@@ -78,6 +79,7 @@
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
   --color-muted: var(--muted);
+  --color-placeholder: var(--placeholder);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
   --color-primary-foreground: var(--primary-foreground);
@@ -117,6 +119,7 @@ body {
   --secondary-foreground: oklch(0.985 0 0);
   --muted: oklch(0.269 0 0);
   --muted-foreground: oklch(0.708 0 0);
+  --placeholder: oklch(0.62 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
   --destructive: oklch(0.704 0.191 22.216);
@@ -147,6 +150,11 @@ body {
   }
   html {
     @apply font-sans;
+  }
+  ::placeholder {
+    color: var(--placeholder);
+    opacity: 1;
+    font-weight: 500;
   }
   :is(
       a[href],

@@ -5,6 +5,7 @@ export const MATCH_STATUS_LABELS_PT: Record<MatchStatus, string> = {
   [MatchStatus.ATTENDANCE]: 'Presença',
   [MatchStatus.PICKING]: 'Bate de times',
   [MatchStatus.LIVE]: 'Ao vivo',
+  [MatchStatus.FINALIZED]: 'Finalizada',
   [MatchStatus.FINISHED]: 'Encerrada',
   [MatchStatus.CANCELLED]: 'Cancelada',
 };

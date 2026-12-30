@@ -127,11 +127,7 @@ export function FirstAccessFlow({ token }: { token?: string }) {
           setBirthday((prev) => prev ?? toBirthdayDraft(profile.birthday));
           if (profile.heartTeam) setHeartTeam(profile.heartTeam as HeartTeam);
           if (currentUser.role === UserRole.GOLEIRO) {
-            setPositions(
-              profile.positions.includes(PlayerPosition.GK)
-                ? profile.positions
-                : [PlayerPosition.GK, ...profile.positions].slice(0, 3),
-            );
+            setPositions([PlayerPosition.GK]);
           } else {
             setPositions(profile.positions);
           }
@@ -167,11 +163,7 @@ export function FirstAccessFlow({ token }: { token?: string }) {
       if (profile.nickname) setNickname(profile.nickname);
       if (profile.heartTeam) setHeartTeam(profile.heartTeam as HeartTeam);
       if (user.role === UserRole.GOLEIRO) {
-        setPositions(
-          profile.positions.includes(PlayerPosition.GK)
-            ? profile.positions
-            : [PlayerPosition.GK, ...profile.positions].slice(0, 3),
-        );
+        setPositions([PlayerPosition.GK]);
       } else if (profile.positions.length > 0) {
         setPositions(profile.positions);
       }
@@ -200,7 +192,7 @@ export function FirstAccessFlow({ token }: { token?: string }) {
   }, [step, router]);
 
   function togglePosition(pos: string) {
-    if (role === UserRole.GOLEIRO && pos === PlayerPosition.GK) {
+    if (role === UserRole.GOLEIRO) {
       return;
     }
     setPositions((prev) => {
@@ -258,8 +250,8 @@ export function FirstAccessFlow({ token }: { token?: string }) {
     const payloadPositions =
       user.role === UserRole.SOCIO_TORCEDOR
         ? []
-        : user.role === UserRole.GOLEIRO && !positions.includes(PlayerPosition.GK)
-          ? [PlayerPosition.GK, ...positions].slice(0, 3)
+        : user.role === UserRole.GOLEIRO
+          ? [PlayerPosition.GK]
           : positions;
     const parsed = completeOnboardingSchema.safeParse({
       name,
@@ -475,17 +467,20 @@ export function FirstAccessFlow({ token }: { token?: string }) {
               {showPositions && (
                 <div className="flex flex-col gap-2">
                   <Label className="font-semibold text-white">
-                    Posições {role === UserRole.GOLEIRO ? "(goleiro já marcado)" : ""}
+                    Posições {role === UserRole.GOLEIRO ? "(goleiro)" : ""}
                   </Label>
                   <div className="flex flex-wrap gap-2">
-                    {Object.values(PlayerPosition).map((pos) => {
+                    {(role === UserRole.GOLEIRO
+                      ? [PlayerPosition.GK]
+                      : Object.values(PlayerPosition)
+                    ).map((pos) => {
                       const selected = positions.includes(pos);
-                      const locked =
-                        role === UserRole.GOLEIRO && pos === PlayerPosition.GK;
+                      const locked = role === UserRole.GOLEIRO;
                       return (
                         <button
                           key={pos}
                           type="button"
+                          disabled={locked}
                           onClick={() => togglePosition(pos)}
                           className={`rounded-md px-3 py-2 text-sm font-bold ${
                             selected

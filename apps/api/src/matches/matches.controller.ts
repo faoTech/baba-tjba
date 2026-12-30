@@ -20,6 +20,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { User } from '../users/entities/user.entity';
+import { AttendanceService } from './attendance.service';
 import { CreateMatchDto } from './dto/create-match.dto';
 import { UpdateMatchDto } from './dto/update-match.dto';
 import { MatchesService } from './matches.service';
@@ -36,6 +37,7 @@ export class MatchesController {
     private readonly matchesService: MatchesService,
     private readonly shareService: ShareService,
     private readonly lineupService: LineupService,
+    private readonly attendanceService: AttendanceService,
   ) {}
 
   @Get()
@@ -71,18 +73,34 @@ export class MatchesController {
   @Patch(':id')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Partida atualizada' })
-  update(
+  async update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateMatchDto,
   ): Promise<PublicMatch> {
-    return this.matchesService.update(id, dto);
+    const before = dto.goalkeeperIds
+      ? await this.matchesService.getPublic(id)
+      : null;
+    const match = await this.matchesService.update(id, dto);
+    if (dto.goalkeeperIds && match.status !== MatchStatus.DRAFT && before) {
+      const previous = new Set(before.goalkeepers.map((gk) => gk.id));
+      const added = dto.goalkeeperIds.filter((userId) => !previous.has(userId));
+      await this.attendanceService.ensureDesignatedGoalkeepers(id, added);
+    }
+    return match;
   }
 
   @Post(':id/open-attendance')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Abre lista de presença' })
-  openAttendance(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
-    return this.matchesService.setStatus(id, MatchStatus.ATTENDANCE);
+  async openAttendance(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PublicMatch> {
+    const match = await this.matchesService.setStatus(
+      id,
+      MatchStatus.ATTENDANCE,
+    );
+    await this.attendanceService.ensureDesignatedGoalkeepers(id);
+    return match;
   }
 
   @Post(':id/start-picking')
@@ -101,5 +119,19 @@ export class MatchesController {
   async goLive(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
     await this.lineupService.assertStartersReady(id);
     return this.matchesService.setStatus(id, MatchStatus.LIVE);
+  }
+
+  @Post(':id/close')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Encerra partida finalizada' })
+  close(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
+    return this.matchesService.closeMatch(id);
+  }
+
+  @Post(':id/reopen')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Reabre partida encerrada para correção' })
+  reopen(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
+    return this.matchesService.reopenMatch(id);
   }
 }

@@ -20,6 +20,7 @@ import { Guest } from './matches/entities/guest.entity';
 import { MatchEvent } from './matches/entities/match-event.entity';
 import { MatchMotmVote } from './matches/entities/match-motm-vote.entity';
 import { MatchPlayer } from './matches/entities/match-player.entity';
+import { MatchGoalkeeper } from './matches/entities/match-goalkeeper.entity';
 import { Match } from './matches/entities/match.entity';
 import { PlayerRating } from './matches/entities/player-rating.entity';
 import { Season } from './matches/entities/season.entity';
@@ -53,6 +54,7 @@ import { UsersModule } from './users/users.module';
           GuestFee,
           Season,
           Match,
+          MatchGoalkeeper,
           Guest,
           Attendance,
           MatchPlayer,

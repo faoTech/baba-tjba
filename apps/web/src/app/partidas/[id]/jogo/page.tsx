@@ -11,7 +11,22 @@ import { AppShell } from "@/components/app-shell";
 import { MatchStepper } from "@/components/match-stepper";
 import { useMatchStepGuard } from "@/hooks/use-match-step-guard";
 import { buildMatchSteps } from "@/lib/match-steps";
+import {
+  canEditMatchScoreboard,
+  isMatchClosed,
+  isMatchFinalized,
+  matchReadonlyMessage,
+} from "@/lib/match-status";
 import { BaviMatchup, ClubCrest, isBaviMatchup, teamName } from "@/components/bavi/bavi-teams";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import {
   Select,
   SelectContent,
@@ -23,8 +38,10 @@ import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
   apiCreateEvent,
+  apiCloseMatch,
   apiDeleteEvent,
   apiFinishMatch,
+  apiReopenMatch,
   apiCastMotmVote,
   apiGetLineup,
   apiGetMotm,
@@ -43,6 +60,7 @@ export default function JogoPage() {
   const [assistId, setAssistId] = useState("");
   const [minute, setMinute] = useState("");
   const [motmNominee, setMotmNominee] = useState("");
+  const [reopenOpen, setReopenOpen] = useState(false);
 
   const scoreQuery = useQuery({
     queryKey: ["scoreboard", matchId],
@@ -117,6 +135,8 @@ export default function JogoPage() {
   const invalidate = () => {
     void queryClient.invalidateQueries({ queryKey: ["scoreboard", matchId] });
     void queryClient.invalidateQueries({ queryKey: ["motm", matchId] });
+    void queryClient.invalidateQueries({ queryKey: ["match", matchId] });
+    void queryClient.invalidateQueries({ queryKey: ["matches"] });
   };
 
   const createMutation = useMutation({
@@ -161,6 +181,27 @@ export default function JogoPage() {
       toast.error(e instanceof ApiError ? e.message : "Falha ao finalizar"),
   });
 
+  const closeMutation = useMutation({
+    mutationFn: () => apiCloseMatch(accessToken!, matchId),
+    onSuccess: () => {
+      toast.success("Partida encerrada");
+      invalidate();
+    },
+    onError: (e) =>
+      toast.error(e instanceof ApiError ? e.message : "Falha ao encerrar"),
+  });
+
+  const reopenMutation = useMutation({
+    mutationFn: () => apiReopenMatch(accessToken!, matchId),
+    onSuccess: () => {
+      toast.success("Partida reaberta para correção");
+      setReopenOpen(false);
+      invalidate();
+    },
+    onError: (e) =>
+      toast.error(e instanceof ApiError ? e.message : "Falha ao reabrir"),
+  });
+
   const motmMutation = useMutation({
     mutationFn: () =>
       apiCastMotmVote(
@@ -197,6 +238,10 @@ export default function JogoPage() {
 
   const isBavi = isBaviMatchup(board?.blueTeamColor, board?.yellowTeamColor);
   const steps = buildMatchSteps(matchId, board?.status, "jogo");
+  const scoreboardEditable = canEditMatchScoreboard(board.status);
+  const readonlyMessage = matchReadonlyMessage(board.status);
+  const showMotmResults =
+    isMatchFinalized(board.status) || isMatchClosed(board.status);
 
   return (
     <AppShell>
@@ -210,6 +255,11 @@ export default function JogoPage() {
       <div className="mt-3">
         <MatchStepper steps={steps} />
       </div>
+      {readonlyMessage && (
+        <p className="mt-3 rounded-lg bg-baba-yellow/25 px-3 py-2 text-sm font-semibold text-baba-blue-deep">
+          {readonlyMessage}
+        </p>
+      )}
 
       {isBavi && board && (
         <BaviMatchup
@@ -251,19 +301,39 @@ export default function JogoPage() {
           >
             Escalação
           </Link>
-          {isDiretoria && board?.status === "LIVE" && (
+          {isDiretoria && (board.status === "LIVE" || board.status === "PICKING") && (
             <button
               type="button"
+              disabled={finishMutation.isPending}
               onClick={() => finishMutation.mutate()}
-              className="rounded-md bg-[var(--baba-yellow)] px-3 py-2 text-xs font-extrabold text-[var(--baba-blue-deep)]"
+              className="rounded-md bg-[var(--baba-yellow)] px-3 py-2 text-xs font-extrabold text-[var(--baba-blue-deep)] disabled:opacity-50"
             >
-              Finalizar partida
+              {finishMutation.isPending ? "Finalizando…" : "Finalizar partida"}
+            </button>
+          )}
+          {isDiretoria && isMatchFinalized(board.status) && (
+            <button
+              type="button"
+              disabled={closeMutation.isPending}
+              onClick={() => closeMutation.mutate()}
+              className="rounded-md bg-[var(--baba-yellow)] px-3 py-2 text-xs font-extrabold text-[var(--baba-blue-deep)] disabled:opacity-50"
+            >
+              {closeMutation.isPending ? "Encerrando…" : "Encerrar partida"}
+            </button>
+          )}
+          {isDiretoria && isMatchClosed(board.status) && (
+            <button
+              type="button"
+              onClick={() => setReopenOpen(true)}
+              className="rounded-md bg-white/15 px-3 py-2 text-xs font-extrabold"
+            >
+              Reabrir partida
             </button>
           )}
         </div>
       </div>
 
-      {isDiretoria && (
+      {isDiretoria && scoreboardEditable && (
         <section className="mt-6 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
           <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
             Lançar evento
@@ -391,7 +461,7 @@ export default function JogoPage() {
                     {teamName(event.team)}
                   </span>
                 </span>
-                {isDiretoria && (
+                {isDiretoria && scoreboardEditable && (
                   <button
                     type="button"
                     className="cursor-pointer text-xs font-bold text-red-700"
@@ -414,9 +484,14 @@ export default function JogoPage() {
         <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
           Melhor em campo
         </h2>
-        {!motm?.open && (
+        {!motm?.open && !showMotmResults && (
           <p className="mt-3 text-sm font-semibold text-[var(--baba-ink)]/70">
             A votação abre depois que a partida for finalizada.
+          </p>
+        )}
+        {!motm?.open && showMotmResults && (
+          <p className="mt-3 text-sm font-semibold text-[var(--baba-ink)]/70">
+            A votação está encerrada. O resultado segue visível.
           </p>
         )}
         {motm?.open && motm.canVote && (
@@ -452,12 +527,20 @@ export default function JogoPage() {
             </button>
           </div>
         )}
-        {motm?.open && !motm.canVote && (
+        {motm?.open && motm.canVote && (
           <p className="mt-3 text-sm font-semibold text-[var(--baba-ink)]/70">
-            Só quem jogou esta partida pode votar.
+            Só quem está na lista de presença pode votar.
           </p>
         )}
-        {motm?.open && (!motm.canVote || Boolean(motm.myVoteAttendanceId)) && (
+        {motm?.open && !motm.canVote && (
+          <p className="mt-3 text-sm font-semibold text-[var(--baba-ink)]/70">
+            Só quem está na lista de presença pode votar. Convidado sem login
+            não vota.
+          </p>
+        )}
+        {showMotmResults &&
+          motm &&
+          (!motm.open || !motm.canVote || Boolean(motm.myVoteAttendanceId)) && (
           <div className="mt-4">
             {motm.winners.length > 0 && (
               <p className="text-sm font-extrabold text-[var(--baba-blue)]">
@@ -493,6 +576,37 @@ export default function JogoPage() {
           </div>
         )}
       </section>
+
+      <Sheet open={reopenOpen} onOpenChange={setReopenOpen}>
+        <SheetContent side="bottom" className="max-h-[90vh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>Reabrir partida?</SheetTitle>
+            <SheetDescription>
+              A partida volta para Finalizada. A súmula e a votação voltam a
+              poder ser corrigidas. Nenhum aviso novo é enviado.
+            </SheetDescription>
+          </SheetHeader>
+          <SheetFooter className="flex-row gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 flex-1 cursor-pointer font-extrabold"
+              disabled={reopenMutation.isPending}
+              onClick={() => setReopenOpen(false)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              className="min-h-11 flex-1 cursor-pointer font-extrabold"
+              disabled={reopenMutation.isPending}
+              onClick={() => reopenMutation.mutate()}
+            >
+              {reopenMutation.isPending ? "Reabrindo…" : "Reabrir"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </AppShell>
   );
 }

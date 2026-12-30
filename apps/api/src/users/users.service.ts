@@ -273,7 +273,10 @@ export class UsersService implements OnModuleInit {
     return this.toPublic(saved);
   }
 
-  async updateOwnName(userId: string, dto: UpdateOwnNameDto): Promise<PublicUser> {
+  async updateOwnName(
+    userId: string,
+    dto: UpdateOwnNameDto,
+  ): Promise<PublicUser> {
     const user = await this.findById(userId);
     user.name = dto.name.trim();
     const saved = await this.usersRepo.save(user);
@@ -292,7 +295,10 @@ export class UsersService implements OnModuleInit {
       throw new BadRequestException('O primeiro acesso já foi concluído');
     }
 
-    const positions = this.normalizeOnboardingPositions(user.role, dto.positions);
+    const positions = this.normalizeOnboardingPositions(
+      user.role,
+      dto.positions,
+    );
     user.name = dto.name.trim();
     user.onboardingCompletedAt = new Date();
     user.inviteTokenHash = null;
@@ -319,6 +325,11 @@ export class UsersService implements OnModuleInit {
       );
     }
     const saved = await this.usersRepo.save(user);
+    if (dto.role === UserRole.GOLEIRO) {
+      await this.profilesService.update(saved.id, {
+        positions: [PlayerPosition.GK],
+      });
+    }
     return this.toPublic(saved);
   }
 
@@ -545,7 +556,8 @@ export class UsersService implements OnModuleInit {
 
   private inviteUrl(token: string): string {
     const origin =
-      this.config.get<string>('CORS_ORIGIN', 'http://localhost:3000')
+      this.config
+        .get<string>('CORS_ORIGIN', 'http://localhost:3000')
         ?.split(',')[0]
         ?.trim() || 'http://localhost:3000';
     return `${origin.replace(/\/$/, '')}/primeiro-acesso/${token}`;
@@ -584,21 +596,13 @@ export class UsersService implements OnModuleInit {
 
     if (role === UserRole.SOCIO_TORCEDOR) {
       if (unique.length > 0) {
-        throw new BadRequestException(
-          'Sócio-torcedor não informa posição',
-        );
+        throw new BadRequestException('Sócio-torcedor não informa posição');
       }
       return [];
     }
 
     if (role === UserRole.GOLEIRO) {
-      const withGk = unique.includes(PlayerPosition.GK)
-        ? unique
-        : [PlayerPosition.GK, ...unique];
-      if (withGk.length > 3) {
-        throw new BadRequestException('No máximo 3 posições');
-      }
-      return withGk;
+      return [PlayerPosition.GK];
     }
 
     if (unique.length < 1) {

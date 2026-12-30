@@ -17,6 +17,7 @@ import {
 } from 'typeorm';
 import { User } from '../../users/entities/user.entity';
 import { Attendance } from './attendance.entity';
+import { MatchGoalkeeper } from './match-goalkeeper.entity';
 import { Season } from './season.entity';
 
 @Entity('matches')
@@ -55,6 +56,14 @@ export class Match {
 
   @Column({ name: 'title', type: 'varchar', length: 160, nullable: true })
   title!: string | null;
+
+  @Column({
+    name: 'referee_name',
+    type: 'varchar',
+    length: 120,
+    nullable: true,
+  })
+  refereeName!: string | null;
 
   @Column({ name: 'created_by_id', type: 'uuid' })
   createdById!: string;
@@ -95,6 +104,15 @@ export class Match {
 
   @Column({ name: 'notes', type: 'text', nullable: true })
   notes!: string | null;
+
+  @Column({ name: 'finalized_at', type: 'timestamptz', nullable: true })
+  finalizedAt!: Date | null;
+
+  @Column({ name: 'finished_at', type: 'timestamptz', nullable: true })
+  finishedAt!: Date | null;
+
+  @Column({ name: 'motm_notified_at', type: 'timestamptz', nullable: true })
+  motmNotifiedAt!: Date | null;
 
   @Column({
     name: 'banner_message',
@@ -144,6 +162,9 @@ export class Match {
 
   @OneToMany(() => Attendance, (attendance) => attendance.match)
   attendances!: Attendance[];
+
+  @OneToMany(() => MatchGoalkeeper, (goalkeeper) => goalkeeper.match)
+  goalkeepers!: MatchGoalkeeper[];
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt!: Date;

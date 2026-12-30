@@ -120,15 +120,26 @@ export class BaviService {
     }
     if (
       match.status !== MatchStatus.FINISHED &&
+      match.status !== MatchStatus.FINALIZED &&
       match.status !== MatchStatus.LIVE
     ) {
       throw new BadRequestException(
-        'Sincronize BaVi com partida LIVE ou FINISHED',
+        'Sincronize BaVi com partida ao vivo, finalizada ou encerrada',
       );
+    }
+
+    const edition = await this.editionsRepo.findOne({
+      where: { matchId },
+      relations: { match: true },
+    });
+
+    if (match.status === MatchStatus.FINISHED && edition) {
+      return this.toPublic(edition);
     }
 
     // Ensure team colors are Bahia/Vitoria
     if (
+      match.status !== MatchStatus.FINISHED &&
       match.blueTeamColor !== TeamColor.BAHIA &&
       match.yellowTeamColor !== TeamColor.BAHIA
     ) {
@@ -142,19 +153,16 @@ export class BaviService {
     const bahiaScore = bahiaIsBlue ? board.blueScore : board.yellowScore;
     const vitoriaScore = bahiaIsBlue ? board.yellowScore : board.blueScore;
 
-    let edition = await this.editionsRepo.findOne({
-      where: { matchId },
-      relations: { match: true },
-    });
+    let nextEdition = edition;
 
-    if (!edition) {
+    if (!nextEdition) {
       const season = await this.seasonsService.ensureYear(
         match.startsAt.getFullYear(),
       );
       const count = await this.editionsRepo.count({
         where: { seasonId: season.id },
       });
-      edition = this.editionsRepo.create({
+      nextEdition = this.editionsRepo.create({
         seasonId: season.id,
         matchId,
         bahiaScore,
@@ -163,12 +171,12 @@ export class BaviService {
         editionNumber: count + 1,
       });
     } else {
-      edition.bahiaScore = bahiaScore;
-      edition.vitoriaScore = vitoriaScore;
-      edition.winner = this.winnerFromScores(bahiaScore, vitoriaScore);
+      nextEdition.bahiaScore = bahiaScore;
+      nextEdition.vitoriaScore = vitoriaScore;
+      nextEdition.winner = this.winnerFromScores(bahiaScore, vitoriaScore);
     }
 
-    const saved = await this.editionsRepo.save(edition);
+    const saved = await this.editionsRepo.save(nextEdition);
     const full = await this.editionsRepo.findOne({
       where: { id: saved.id },
       relations: { match: true },
@@ -187,7 +195,12 @@ export class BaviService {
   private async syncFinishedMatches(year: number): Promise<void> {
     const matches = await this.listBaviMatches(year);
     for (const match of matches) {
-      if (match.status !== MatchStatus.FINISHED) continue;
+      if (
+        match.status !== MatchStatus.FINISHED &&
+        match.status !== MatchStatus.FINALIZED
+      ) {
+        continue;
+      }
       try {
         await this.syncFromMatch(match.id);
       } catch {

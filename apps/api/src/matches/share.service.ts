@@ -21,6 +21,8 @@ export type MatchSharePayload = {
   yellowCaptainName: string | null;
   blueTeamColor: string;
   yellowTeamColor: string;
+  refereeName: string | null;
+  goalkeepers: Array<{ id: string; name: string }>;
   slogan: string;
   bannerMessage: string;
   whatsappText: string;
@@ -54,10 +56,17 @@ export class ShareService {
       match.blueCaptainName || match.yellowCaptainName
         ? `Capitães: ${match.blueCaptainName ?? '—'} × ${match.yellowCaptainName ?? '—'}`
         : '';
+    const referee = match.refereeName?.trim()
+      ? `Juiz: ${match.refereeName.trim()}`
+      : '';
+    const goalkeepers =
+      match.goalkeepers.length > 0
+        ? `Goleiros: ${match.goalkeepers.map((gk) => gk.name).join(', ')}`
+        : '';
     const bannerMessage = match.bannerMessage?.trim() || DEFAULT_BANNER_MESSAGE;
 
     const whatsappText = [
-      `⚽ *${title}*`,
+      `*${title}*`,
       match.type === MatchType.BAVI ? '🔵⚪🔴 Bahia × Vitória 🔴⚫' : '',
       `📍 ${match.location}`,
       MATCH_VENUE_ADDRESS,
@@ -65,6 +74,8 @@ export class ShareService {
       `📅 ${dateStr}`,
       `🕖 ${timeStr}`,
       captains,
+      referee,
+      goalkeepers,
       '',
       bannerMessage,
       '',
@@ -90,6 +101,8 @@ export class ShareService {
       yellowCaptainName: match.yellowCaptainName ?? null,
       blueTeamColor: match.blueTeamColor,
       yellowTeamColor: match.yellowTeamColor,
+      refereeName: match.refereeName ?? null,
+      goalkeepers: match.goalkeepers,
       slogan: 'Futebol é amizade!',
       bannerMessage,
       whatsappText,

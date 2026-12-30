@@ -1,6 +1,7 @@
 import { MatchType, TeamColor } from '@baba-tjba/shared';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsArray,
   IsDateString,
   IsEnum,
   IsInt,
@@ -40,6 +41,18 @@ export class CreateMatchDto {
   @IsString()
   @MaxLength(160)
   title?: string;
+
+  @ApiPropertyOptional({ example: 'Carlos Juiz' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  refereeName?: string;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  goalkeeperIds?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()

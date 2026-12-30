@@ -24,7 +24,7 @@ import { MatchesService } from './matches.service';
 export type PublicAttendance = {
   id: string;
   matchId: string;
-  arrivalOrder: number;
+  arrivalOrder: number | null;
   arrivedAt: Date;
   eligible: boolean;
   eligibilityReason: string | null;
@@ -106,35 +106,57 @@ export class AttendanceService {
         userIds.filter((id): id is string => Boolean(id)),
       ),
     ]);
-    // Associados antes dos convidados; em cada grupo, por horário de chegada.
+    // Linha por chegada, depois convidados, goleiros no fim e fora da ordem.
     const at = (row: Attendance) => new Date(row.arrivedAt).getTime();
+    const isGk = (row: Attendance) => row.user?.role === UserRole.GOLEIRO;
+    const rank = (row: Attendance) => (isGk(row) ? 2 : row.guestId ? 1 : 0);
+    let arrival = 0;
     return rows
       .sort(
         (a, b) =>
-          Number(Boolean(a.guestId)) - Number(Boolean(b.guestId)) ||
-          at(a) - at(b) ||
-          a.arrivalOrder - b.arrivalOrder,
+          rank(a) - rank(b) || at(a) - at(b) || a.arrivalOrder - b.arrivalOrder,
       )
-      .map((row, index) => ({
+      .map((row) => ({
         ...this.toPublic(row, fees.get(row.id) ?? null),
-        arrivalOrder: index + 1,
+        arrivalOrder: isGk(row) ? null : ++arrival,
         heartTeam: row.userId ? (heartTeams.get(row.userId) ?? null) : null,
         positions: row.userId ? (positions.get(row.userId) ?? []) : [],
       }));
   }
 
-  /** Ordered pick queue: eligible members first by arrival, then guests. */
+  /** Ordered pick queue: eligible field members first by arrival, then guests. */
   async pickQueue(matchId: string): Promise<{
     membersEligible: PublicAttendance[];
     membersIneligible: PublicAttendance[];
     guests: PublicAttendance[];
+    goalkeepers: PublicAttendance[];
   }> {
     const all = await this.listByMatch(matchId);
+    const field = all.filter((a) => a.userRole !== UserRole.GOLEIRO);
     return {
-      membersEligible: all.filter((a) => a.kind === 'MEMBER' && a.eligible),
-      membersIneligible: all.filter((a) => a.kind === 'MEMBER' && !a.eligible),
-      guests: all.filter((a) => a.kind === 'GUEST'),
+      membersEligible: field.filter((a) => a.kind === 'MEMBER' && a.eligible),
+      membersIneligible: field.filter(
+        (a) => a.kind === 'MEMBER' && !a.eligible,
+      ),
+      guests: field.filter((a) => a.kind === 'GUEST'),
+      goalkeepers: all.filter((a) => a.userRole === UserRole.GOLEIRO),
     };
+  }
+
+  async ensureDesignatedGoalkeepers(
+    matchId: string,
+    onlyUserIds?: string[],
+  ): Promise<void> {
+    const ids =
+      onlyUserIds ??
+      (await this.matchesService.designatedGoalkeeperIds(matchId));
+    for (const userId of ids) {
+      const existing = await this.attendanceRepo.findOne({
+        where: { matchId, userId },
+      });
+      if (existing) continue;
+      await this.addMember(matchId, userId);
+    }
   }
 
   private async nextOrder(matchId: string): Promise<number> {
@@ -151,9 +173,7 @@ export class AttendanceService {
     if (match.status === MatchStatus.DRAFT) {
       throw new BadRequestException('A lista de presença ainda não foi aberta');
     }
-    if (match.status === MatchStatus.CANCELLED) {
-      throw new BadRequestException('Partida cancelada');
-    }
+    this.matchesService.assertWritable(match, 'attendance');
   }
 
   async addMember(matchId: string, userId: string): Promise<PublicAttendance> {

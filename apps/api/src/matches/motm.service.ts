@@ -9,7 +9,6 @@ import { Repository } from 'typeorm';
 import { AttendanceService } from './attendance.service';
 import { CastMotmVoteDto } from './dto/cast-motm-vote.dto';
 import { MatchMotmVote } from './entities/match-motm-vote.entity';
-import { MatchPlayer } from './entities/match-player.entity';
 import { MatchesService } from './matches.service';
 
 export type MotmCandidate = {
@@ -37,16 +36,14 @@ export class MotmService {
   constructor(
     @InjectRepository(MatchMotmVote)
     private readonly votesRepo: Repository<MatchMotmVote>,
-    @InjectRepository(MatchPlayer)
-    private readonly playersRepo: Repository<MatchPlayer>,
     private readonly matchesService: MatchesService,
     private readonly attendanceService: AttendanceService,
   ) {}
 
   async getState(matchId: string, userId: string): Promise<MotmState> {
     const match = await this.matchesService.findById(matchId);
-    const open = match.status === MatchStatus.FINISHED;
-    const lineup = await this.lineupAttendance(matchId);
+    const open = match.status === MatchStatus.FINALIZED;
+    const lineup = await this.presenceCandidates(matchId);
     const votes = await this.votesRepo.find({ where: { matchId } });
     const voteCount = new Map<string, number>();
     for (const vote of votes) {
@@ -76,8 +73,11 @@ export class MotmService {
       (max, row) => Math.max(max, row.votes),
       0,
     );
+    const showResults =
+      match.status === MatchStatus.FINALIZED ||
+      match.status === MatchStatus.FINISHED;
     const winners =
-      open && maxVotes > 0
+      showResults && maxVotes > 0
         ? candidates.filter((row) => row.votes === maxVotes)
         : [];
 
@@ -99,23 +99,24 @@ export class MotmService {
     dto: CastMotmVoteDto,
   ): Promise<MotmState> {
     const match = await this.matchesService.findById(matchId);
-    if (match.status !== MatchStatus.FINISHED) {
+    this.matchesService.assertWritable(match, 'motm');
+    if (match.status !== MatchStatus.FINALIZED) {
       throw new BadRequestException(
         'A votação de melhor em campo abre depois que a partida for finalizada',
       );
     }
 
-    const lineup = await this.lineupAttendance(matchId);
+    const lineup = await this.presenceCandidates(matchId);
     const voter = lineup.find((row) => row.userId === userId);
     if (!voter) {
       throw new ForbiddenException(
-        'Só quem jogou esta partida pode votar no melhor em campo',
+        'Só quem está na lista de presença pode votar no melhor em campo',
       );
     }
 
     const nominee = lineup.find((row) => row.attendanceId === dto.attendanceId);
     if (!nominee) {
-      throw new BadRequestException('Jogador não está na escalação');
+      throw new BadRequestException('Jogador não está na lista de presença');
     }
     if (nominee.attendanceId === voter.attendanceId) {
       throw new BadRequestException('Você não pode votar em si mesmo');
@@ -172,7 +173,7 @@ export class MotmService {
       const winnerIds = [...counts.entries()]
         .filter(([, count]) => count === maxVotes)
         .map(([attendanceId]) => attendanceId);
-      const lineup = await this.lineupAttendance(matchId);
+      const lineup = await this.presenceCandidates(matchId);
       result.set(
         matchId,
         lineup
@@ -191,7 +192,7 @@ export class MotmService {
     return result;
   }
 
-  private async lineupAttendance(matchId: string): Promise<
+  private async presenceCandidates(matchId: string): Promise<
     Array<{
       attendanceId: string;
       playerName: string;
@@ -200,22 +201,16 @@ export class MotmService {
       guestId: string | null;
     }>
   > {
-    const players = await this.playersRepo.find({ where: { matchId } });
     const attendance = await this.attendanceService.listByMatch(matchId);
-    const map = new Map(attendance.map((row) => [row.id, row]));
-    return players.map((player) => {
-      const row = map.get(player.attendanceId);
-      const kind = row?.kind ?? 'MEMBER';
-      return {
-        attendanceId: player.attendanceId,
-        playerName:
-          kind === 'GUEST'
-            ? (row?.guestName ?? 'Convidado')
-            : (row?.userName ?? 'Jogador'),
-        kind,
-        userId: row?.userId ?? null,
-        guestId: row?.guestId ?? null,
-      };
-    });
+    return attendance.map((row) => ({
+      attendanceId: row.id,
+      playerName:
+        row.kind === 'GUEST'
+          ? (row.guestName ?? 'Convidado')
+          : (row.userName ?? 'Jogador'),
+      kind: row.kind,
+      userId: row.userId,
+      guestId: row.guestId,
+    }));
   }
 }

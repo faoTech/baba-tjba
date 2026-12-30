@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMatchStepGuard } from "@/hooks/use-match-step-guard";
 import { buildMatchSteps } from "@/lib/match-steps";
+import { matchReadonlyMessage } from "@/lib/match-status";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
 import { ClubCrest, baviClub, teamName } from "@/components/bavi/bavi-teams";
@@ -85,7 +86,7 @@ export default function CapitaesPage() {
   if (!ready) return <LoadingScreen variant="plain" />;
 
   const members = (attendanceQuery.data ?? []).filter(
-    (a) => a.kind === "MEMBER" && a.userId,
+    (a) => a.kind === "MEMBER" && a.userId && a.userRole !== "GOLEIRO",
   );
   const isBavi = match?.type === "BAVI";
   const clubFor = (team?: string) =>
@@ -120,6 +121,8 @@ export default function CapitaesPage() {
     );
   }
 
+  const captainsEditable = match.status === "ATTENDANCE";
+  const readonlyMessage = matchReadonlyMessage(match.status);
   const canStart =
     match?.blueCaptainId &&
     match?.yellowCaptainId &&
@@ -146,6 +149,16 @@ export default function CapitaesPage() {
             : "Escolha os capitães na lista de presença e sorteie quem começa o bate."
         }
       />
+      {readonlyMessage && (
+        <p className="mt-3 rounded-lg bg-baba-yellow/25 px-3 py-2 text-sm font-semibold text-baba-blue-deep">
+          {readonlyMessage}
+        </p>
+      )}
+      {!captainsEditable && !readonlyMessage && (
+        <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm font-semibold">
+          Capitães e moeda só podem ser alterados com a presença aberta.
+        </p>
+      )}
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
         <Card className={`border-2 ${baviClub(match?.blueTeamColor)?.border ?? "border-baba-blue/20"}`}>
@@ -161,6 +174,7 @@ export default function CapitaesPage() {
               items={captainItems(match?.yellowCaptainId, match?.blueTeamColor)}
               value={match?.blueCaptainId ?? null}
               staleLabel={fitsTeam(match?.blueCaptainId, match?.blueTeamColor) ? undefined : `${match?.blueCaptainName ?? "Capitão"} (fora do time)`}
+              disabled={!captainsEditable}
               onChange={(value) =>
                 updateCaptains.mutate({
                   blueCaptainId: value,
@@ -182,6 +196,7 @@ export default function CapitaesPage() {
               items={captainItems(match?.blueCaptainId, match?.yellowTeamColor)}
               value={match?.yellowCaptainId ?? null}
               staleLabel={fitsTeam(match?.yellowCaptainId, match?.yellowTeamColor) ? undefined : `${match?.yellowCaptainName ?? "Capitão"} (fora do time)`}
+              disabled={!captainsEditable}
               onChange={(value) =>
                 updateCaptains.mutate({
                   yellowCaptainId: value,
@@ -199,7 +214,11 @@ export default function CapitaesPage() {
           winnerTeam={match?.firstPickTeam ?? null}
           blueTeamColor={match?.blueTeamColor ?? "BLUE"}
           yellowTeamColor={match?.yellowTeamColor ?? "YELLOW"}
-          disabled={!match?.blueCaptainId || !match?.yellowCaptainId}
+          disabled={
+            !captainsEditable ||
+            !match?.blueCaptainId ||
+            !match?.yellowCaptainId
+          }
           onToss={async () => {
             const state = await apiCoinToss(accessToken!, matchId);
             void queryClient.invalidateQueries({ queryKey: ["match", matchId] });
@@ -227,12 +246,14 @@ function CaptainSelect({
   items,
   value,
   staleLabel,
+  disabled,
   onChange,
 }: {
   staleLabel?: string;
   label: string;
   items: { value: string; label: string }[];
   value: string | null;
+  disabled?: boolean;
   onChange: (value: string | null) => void;
 }) {
   const options = value
@@ -244,7 +265,7 @@ function CaptainSelect({
     <Select
       items={labels}
       value={value}
-      disabled={options.length === 0}
+      disabled={disabled || options.length === 0}
       onValueChange={(next) => {
         if (typeof next !== "string" || next === value) return;
         onChange(next === NO_CAPTAIN ? null : next);

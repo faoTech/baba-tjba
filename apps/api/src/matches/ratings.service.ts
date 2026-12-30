@@ -62,12 +62,13 @@ export class RatingsService {
     ratedById: string,
   ): Promise<PublicRating> {
     const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'ratings');
     if (
       match.status !== MatchStatus.LIVE &&
-      match.status !== MatchStatus.FINISHED
+      match.status !== MatchStatus.FINALIZED
     ) {
       throw new BadRequestException(
-        'Notas só após a partida estar LIVE ou FINISHED',
+        'Notas só após a partida estar ao vivo ou finalizada',
       );
     }
 

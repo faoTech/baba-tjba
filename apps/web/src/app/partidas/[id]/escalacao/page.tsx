@@ -25,6 +25,7 @@ import { LoadingScreen } from "@/components/loading-screen";
 import { MatchStepper } from "@/components/match-stepper";
 import { useMatchStepGuard } from "@/hooks/use-match-step-guard";
 import { buildMatchSteps } from "@/lib/match-steps";
+import { matchReadonlyMessage } from "@/lib/match-status";
 import { PitchBoard } from "@/components/pitch-board";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -260,9 +261,12 @@ export default function EscalacaoPage() {
       : "blue";
 
   const draftClub = state?.isBavi ? baviClub(draftTeamColor) : null;
-  const availablePlayers = (state?.available ?? []).filter(
-    (row) => !state?.isBavi || row.allowedTeam === draftTeamColor,
-  );
+  const availablePlayers = (state?.available ?? []).filter((row) => {
+    if (row.userRole === "GOLEIRO") {
+      return state?.phase === "READY" || selectedSlot === "GK";
+    }
+    return !state?.isBavi || row.allowedTeam === draftTeamColor;
+  });
 
   const draftOpenSlots =
     state?.phase === "DRAFT" && canDraftPick ? state.openSlots : [];
@@ -302,6 +306,11 @@ export default function EscalacaoPage() {
       <h1 className="mt-4 font-[family-name:var(--font-display)] text-3xl font-extrabold text-baba-blue">
         Bate de times
       </h1>
+      {matchReadonlyMessage(state.status) && (
+        <p className="mt-3 rounded-lg bg-baba-yellow/25 px-3 py-2 text-sm font-semibold text-baba-blue-deep">
+          {matchReadonlyMessage(state.status)}
+        </p>
+      )}
       {state && state.phase === "TACTICS" && state.status !== "PICKING" && (
         <EmptyState
           className="mt-6"
@@ -495,7 +504,7 @@ export default function EscalacaoPage() {
                   >
                     <div>
                       <span className="text-sm font-bold">
-                        #{row.arrivalOrder}{" "}
+                        {row.arrivalOrder != null ? `#${row.arrivalOrder} ` : ""}
                         {row.kind === "GUEST" ? row.guestName : row.userName}
                       </span>
                       <div className="mt-1 flex flex-wrap gap-1">

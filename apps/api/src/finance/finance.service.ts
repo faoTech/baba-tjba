@@ -2,6 +2,7 @@ import {
   AccountStatus,
   FeeStatus,
   GuestFeeStatus,
+  MatchStatus,
   UserRole,
 } from '@baba-tjba/shared';
 import {
@@ -608,6 +609,20 @@ export class FinanceService {
     attendanceId: string,
     dto: UpdateGuestFeeDto,
   ): Promise<PublicGuestFee> {
+    const match = await this.matchesRepo.findOne({ where: { id: matchId } });
+    if (!match) throw new NotFoundException('Partida não encontrada');
+    if (match.status === MatchStatus.CANCELLED) {
+      throw new BadRequestException('Partida cancelada');
+    }
+    if (match.status === MatchStatus.FINISHED) {
+      throw new BadRequestException('Partida encerrada');
+    }
+    if (match.status === MatchStatus.FINALIZED) {
+      throw new BadRequestException(
+        'A presença fecha quando a partida é finalizada',
+      );
+    }
+
     const attendance = await this.attendanceRepo.findOne({
       where: { id: attendanceId, matchId },
     });

@@ -1,6 +1,7 @@
+import { AccountStatus } from '@baba-tjba/shared';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { IsNull, Repository } from 'typeorm';
+import { In, IsNull, QueryFailedError, Repository } from 'typeorm';
 import { User } from '../users/entities/user.entity';
 import { Notification } from './entities/notification.entity';
 
@@ -19,19 +20,57 @@ export class NotificationsService {
     linkPath?: string | null;
   }): Promise<number> {
     const users = await this.usersRepo.find({ where: { active: true } });
-    if (!users.length) return 0;
+    const activeIds = users
+      .filter(
+        (user) =>
+          (user.accountStatus ?? AccountStatus.ACTIVE) === AccountStatus.ACTIVE,
+      )
+      .map((user) => user.id);
+    return this.notifyUsersOnce(activeIds, input);
+  }
 
-    const rows = users.map((u) =>
-      this.notificationsRepo.create({
-        userId: u.id,
-        title: input.title,
-        body: input.body,
-        linkPath: input.linkPath ?? null,
-        readAt: null,
-      }),
+  async notifyUsersOnce(
+    userIds: string[],
+    input: {
+      title: string;
+      body: string;
+      linkPath?: string | null;
+      kind?: string | null;
+      dedupeKey?: string | null;
+    },
+  ): Promise<number> {
+    const uniqueIds = [...new Set(userIds.filter(Boolean))];
+    if (!uniqueIds.length) return 0;
+
+    const users = await this.usersRepo.find({
+      where: { id: In(uniqueIds), active: true },
+    });
+    const recipients = users.filter(
+      (user) =>
+        (user.accountStatus ?? AccountStatus.ACTIVE) === AccountStatus.ACTIVE,
     );
-    await this.notificationsRepo.save(rows);
-    return rows.length;
+    if (!recipients.length) return 0;
+
+    let created = 0;
+    for (const user of recipients) {
+      try {
+        await this.notificationsRepo.save(
+          this.notificationsRepo.create({
+            userId: user.id,
+            title: input.title,
+            body: input.body,
+            linkPath: input.linkPath ?? null,
+            kind: input.kind ?? null,
+            dedupeKey: input.dedupeKey ?? null,
+            readAt: null,
+          }),
+        );
+        created += 1;
+      } catch (error) {
+        if (!this.isUniqueViolation(error)) throw error;
+      }
+    }
+    return created;
   }
 
   async listMine(userId: string) {
@@ -67,6 +106,14 @@ export class NotificationsService {
     await this.notificationsRepo.update(
       { userId, readAt: IsNull() },
       { readAt: new Date() },
+    );
+  }
+
+  private isUniqueViolation(error: unknown): boolean {
+    return (
+      error instanceof QueryFailedError &&
+      (error as QueryFailedError & { driverError?: { code?: string } })
+        .driverError?.code === '23505'
     );
   }
 }

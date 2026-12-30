@@ -1,6 +1,7 @@
-import { MatchStatus, MatchType, TeamColor } from '@baba-tjba/shared';
+import { MatchType, TeamColor } from '@baba-tjba/shared';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsArray,
   IsDateString,
   IsEnum,
   IsInt,
@@ -23,11 +24,6 @@ export class UpdateMatchDto {
   @IsEnum(MatchType)
   type?: MatchType;
 
-  @ApiPropertyOptional({ enum: MatchStatus })
-  @IsOptional()
-  @IsEnum(MatchStatus)
-  status?: MatchStatus;
-
   @ApiPropertyOptional()
   @IsOptional()
   @IsInt()
@@ -46,6 +42,18 @@ export class UpdateMatchDto {
   @IsString()
   @MaxLength(160)
   title?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  refereeName?: string | null;
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsUUID('4', { each: true })
+  goalkeeperIds?: string[];
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -1,9 +1,15 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Birthday, HeartTeam, PlayerPosition, UserRole } from '@baba-tjba/shared';
+import {
+  Birthday,
+  HeartTeam,
+  PlayerPosition,
+  UserRole,
+} from '@baba-tjba/shared';
 import { In, Repository } from 'typeorm';
 import { UpdatePlayerProfileDto } from './dto/update-player-profile.dto';
 import { PlayerProfile } from './entities/player-profile.entity';
+import { User } from './entities/user.entity';
 
 export type PublicPlayerProfile = {
   id: string;
@@ -23,6 +29,8 @@ export class PlayerProfilesService {
   constructor(
     @InjectRepository(PlayerProfile)
     private readonly profilesRepo: Repository<PlayerProfile>,
+    @InjectRepository(User)
+    private readonly usersRepo: Repository<User>,
   ) {}
 
   toPublic(profile: PlayerProfile): PublicPlayerProfile {
@@ -43,10 +51,7 @@ export class PlayerProfilesService {
     };
   }
 
-  async ensureForUser(
-    userId: string,
-    role?: UserRole,
-  ): Promise<PlayerProfile> {
+  async ensureForUser(userId: string, role?: UserRole): Promise<PlayerProfile> {
     let profile = await this.profilesRepo.findOne({ where: { userId } });
     if (!profile) {
       profile = this.profilesRepo.create({
@@ -66,6 +71,15 @@ export class PlayerProfilesService {
 
   async getByUserId(userId: string): Promise<PublicPlayerProfile> {
     const profile = await this.ensureForUser(userId);
+    const user = await this.usersRepo.findOne({ where: { id: userId } });
+    if (
+      user?.role === UserRole.GOLEIRO &&
+      (profile.positions.length !== 1 ||
+        profile.positions[0] !== PlayerPosition.GK)
+    ) {
+      profile.positions = [PlayerPosition.GK];
+      await this.profilesRepo.save(profile);
+    }
     return this.toPublic(profile);
   }
 
@@ -73,12 +87,23 @@ export class PlayerProfilesService {
     userIds: string[],
   ): Promise<Map<string, PlayerPosition[]>> {
     if (userIds.length === 0) return new Map();
-    const rows = await this.profilesRepo.find({
-      where: { userId: In(userIds) },
-    });
+    const [rows, users] = await Promise.all([
+      this.profilesRepo.find({
+        where: { userId: In(userIds) },
+      }),
+      this.usersRepo.find({ where: { id: In(userIds) } }),
+    ]);
+    const goleiroIds = new Set(
+      users
+        .filter((user) => user.role === UserRole.GOLEIRO)
+        .map((user) => user.id),
+    );
     const map = new Map<string, PlayerPosition[]>();
-    for (const id of userIds) map.set(id, []);
+    for (const id of userIds) {
+      map.set(id, goleiroIds.has(id) ? [PlayerPosition.GK] : []);
+    }
     for (const row of rows) {
+      if (goleiroIds.has(row.userId)) continue;
       map.set(row.userId, row.positions ?? []);
     }
     return map;
@@ -104,7 +129,9 @@ export class PlayerProfilesService {
       profile.baviShirtNumber = dto.baviShirtNumber;
     }
     if (dto.positions !== undefined) {
-      profile.positions = dto.positions;
+      const user = await this.usersRepo.findOne({ where: { id: userId } });
+      profile.positions =
+        user?.role === UserRole.GOLEIRO ? [PlayerPosition.GK] : dto.positions;
     }
     if (dto.heartTeam !== undefined) {
       profile.heartTeam = dto.heartTeam;

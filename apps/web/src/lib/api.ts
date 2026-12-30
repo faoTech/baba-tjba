@@ -489,6 +489,8 @@ export type PublicMatch = {
   tactic: string;
   location: string;
   title: string | null;
+  refereeName?: string | null;
+  goalkeepers?: Array<{ id: string; name: string }>;
   createdById: string;
   blueCaptainId: string | null;
   yellowCaptainId: string | null;
@@ -507,7 +509,7 @@ export type PublicAttendance = {
   positions?: string[];
   id: string;
   matchId: string;
-  arrivalOrder: number;
+  arrivalOrder: number | null;
   arrivedAt: string;
   eligible: boolean;
   eligibilityReason: string | null;
@@ -543,6 +545,8 @@ export async function apiCreateMatch(
     durationMinutes?: number;
     location?: string;
     title?: string;
+    refereeName?: string;
+    goalkeeperIds?: string[];
     blueCaptainId?: string;
     yellowCaptainId?: string;
   },
@@ -572,6 +576,8 @@ export async function apiUpdateMatch(
     yellowCaptainId?: string | null;
     title?: string;
     bannerMessage?: string | null;
+    refereeName?: string | null;
+    goalkeeperIds?: string[];
   },
 ): Promise<PublicMatch> {
   return request(`/matches/${matchId}`, {
@@ -867,6 +873,26 @@ export async function apiFinishMatch(
   });
 }
 
+export async function apiCloseMatch(
+  token: string,
+  matchId: string,
+): Promise<PublicMatch> {
+  return request(`/matches/${matchId}/close`, {
+    method: "POST",
+    token,
+  });
+}
+
+export async function apiReopenMatch(
+  token: string,
+  matchId: string,
+): Promise<PublicMatch> {
+  return request(`/matches/${matchId}/reopen`, {
+    method: "POST",
+    token,
+  });
+}
+
 export async function apiGetMotm(
   token: string,
   matchId: string,
@@ -1071,6 +1097,8 @@ export type MatchSharePayload = {
   yellowCaptainName: string | null;
   blueTeamColor: string;
   yellowTeamColor: string;
+  refereeName?: string | null;
+  goalkeepers?: Array<{ id: string; name: string }>;
   slogan: string;
   bannerMessage: string;
   whatsappText: string;

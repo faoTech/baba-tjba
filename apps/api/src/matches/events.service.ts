@@ -10,7 +10,6 @@ import { AttendanceService } from './attendance.service';
 import { CreateMatchEventDto } from './dto/create-match-event.dto';
 import { MatchEvent } from './entities/match-event.entity';
 import { MatchPlayer } from './entities/match-player.entity';
-import { Match } from './entities/match.entity';
 import { MatchesService } from './matches.service';
 
 export type PublicMatchEvent = {
@@ -43,8 +42,6 @@ export class EventsService {
     private readonly eventsRepo: Repository<MatchEvent>,
     @InjectRepository(MatchPlayer)
     private readonly playersRepo: Repository<MatchPlayer>,
-    @InjectRepository(Match)
-    private readonly matchesRepo: Repository<Match>,
     private readonly matchesService: MatchesService,
     private readonly attendanceService: AttendanceService,
   ) {}
@@ -112,12 +109,13 @@ export class EventsService {
     createdById: string,
   ): Promise<PublicMatchEvent> {
     const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'events');
     if (
       match.status !== MatchStatus.LIVE &&
-      match.status !== MatchStatus.FINISHED
+      match.status !== MatchStatus.FINALIZED
     ) {
       throw new BadRequestException(
-        'Eventos só podem ser lançados com partida LIVE ou FINISHED',
+        'Eventos só podem ser lançados com partida ao vivo ou finalizada',
       );
     }
 
@@ -190,6 +188,17 @@ export class EventsService {
   }
 
   async remove(matchId: string, eventId: string): Promise<void> {
+    const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'events');
+    if (
+      match.status !== MatchStatus.LIVE &&
+      match.status !== MatchStatus.FINALIZED
+    ) {
+      throw new BadRequestException(
+        'Eventos só podem ser alterados com partida ao vivo ou finalizada',
+      );
+    }
+
     const event = await this.eventsRepo.findOne({
       where: { id: eventId, matchId },
     });
@@ -214,12 +223,7 @@ export class EventsService {
   }
 
   async finishMatch(matchId: string): Promise<MatchScoreboard> {
-    const match = await this.matchesService.findById(matchId);
-    if (match.status !== MatchStatus.LIVE && match.status !== MatchStatus.PICKING) {
-      // allow finish from LIVE primarily
-    }
-    match.status = MatchStatus.FINISHED;
-    await this.matchesRepo.save(match);
+    await this.matchesService.finalizeMatch(matchId);
     return this.scoreboard(matchId);
   }
 }

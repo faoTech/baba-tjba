@@ -4,6 +4,7 @@ const OPEN_STATUSES = new Set([
   "ATTENDANCE",
   "PICKING",
   "LIVE",
+  "FINALIZED",
   "FINISHED",
 ]);
 
@@ -15,9 +16,16 @@ export function matchStepUnlocked(
   if (!status || status === "CANCELLED") return false;
   if (step === "capitaes") return OPEN_STATUSES.has(status);
   if (step === "bate") {
-    return status === "PICKING" || status === "LIVE" || status === "FINISHED";
+    return (
+      status === "PICKING" ||
+      status === "LIVE" ||
+      status === "FINALIZED" ||
+      status === "FINISHED"
+    );
   }
-  return status === "LIVE" || status === "FINISHED";
+  return (
+    status === "LIVE" || status === "FINALIZED" || status === "FINISHED"
+  );
 }
 
 export function matchStepLockReason(step: MatchStepId): string {
@@ -32,7 +40,9 @@ export function currentMatchHref(
   status: string | null | undefined,
 ): string {
   const base = `/partidas/${matchId}`;
-  if (status === "LIVE" || status === "FINISHED") return `${base}/jogo`;
+  if (status === "LIVE" || status === "FINALIZED" || status === "FINISHED") {
+    return `${base}/jogo`;
+  }
   if (status === "PICKING") return `${base}/escalacao`;
   if (status === "ATTENDANCE") return `${base}/capitaes`;
   return base;
@@ -45,6 +55,8 @@ export function buildMatchSteps(
   options?: { captainsLabel?: string },
 ) {
   const base = `/partidas/${matchId}`;
+  const afterPicking =
+    status === "LIVE" || status === "FINALIZED" || status === "FINISHED";
   const items: {
     id: MatchStepId;
     label: string;
@@ -61,14 +73,13 @@ export function buildMatchSteps(
       id: "capitaes",
       label: options?.captainsLabel ?? "Capitães",
       href: `${base}/capitaes`,
-      done:
-        status === "PICKING" || status === "LIVE" || status === "FINISHED",
+      done: status === "PICKING" || afterPicking,
     },
     {
       id: "bate",
       label: "Bate",
       href: `${base}/escalacao`,
-      done: status === "LIVE" || status === "FINISHED",
+      done: afterPicking,
     },
     {
       id: "jogo",

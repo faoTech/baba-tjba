@@ -3,7 +3,13 @@
 import { DEFAULT_BANNER_MESSAGE } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toBlob, toPng } from "html-to-image";
-import { ChevronLeft } from "lucide-react";
+import {
+  ChevronLeft,
+  Copy,
+  Download,
+  LoaderCircle,
+  Share2,
+} from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -12,6 +18,12 @@ import { AppShell } from "@/components/app-shell";
 import { BaviMatchup, isBaviMatchup } from "@/components/bavi/bavi-teams";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { ApiError, apiSharePayload, apiUpdateMatch } from "@/lib/api";
+import {
+  canEditMatchDetails,
+  matchReadonlyMessage,
+} from "@/lib/match-status";
+
+const BANNER_BG_SRC = "/banner-praia-piata-bg.jpg";
 
 function dataUrlToBlob(dataUrl: string) {
   const [header, body] = dataUrl.split(",");
@@ -20,6 +32,58 @@ function dataUrlToBlob(dataUrl: string) {
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
   return new Blob([bytes], { type: mime });
+}
+
+function imageToDataUrl(img: HTMLImageElement) {
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext("2d");
+  if (!ctx || img.naturalWidth === 0 || img.naturalHeight === 0) {
+    throw new Error("Foto do banner indisponível");
+  }
+  ctx.drawImage(img, 0, 0);
+  return canvas.toDataURL("image/png");
+}
+
+async function waitForImages(node: HTMLElement) {
+  const images = Array.from(node.querySelectorAll("img"));
+  await Promise.all(
+    images.map(async (img) => {
+      if (!img.complete || img.naturalWidth === 0) {
+        await new Promise<void>((resolve, reject) => {
+          img.addEventListener("load", () => resolve(), { once: true });
+          img.addEventListener(
+            "error",
+            () => reject(new Error("Falha ao carregar a foto do banner")),
+            { once: true },
+          );
+        });
+      }
+      if (img.decode) await img.decode();
+    }),
+  );
+}
+
+async function withSnapshotImages<T>(
+  node: HTMLElement,
+  run: () => Promise<T>,
+): Promise<T> {
+  await waitForImages(node);
+  const images = Array.from(node.querySelectorAll("img"));
+  const previous = images.map((img) => img.getAttribute("src"));
+  try {
+    for (const img of images) {
+      img.removeAttribute("srcset");
+      img.src = imageToDataUrl(img);
+    }
+    return await run();
+  } finally {
+    images.forEach((img, index) => {
+      const src = previous[index];
+      if (src != null) img.setAttribute("src", src);
+    });
+  }
 }
 
 export default function BannerPage() {
@@ -58,12 +122,27 @@ export default function BannerPage() {
       ),
   });
 
+  function bannerCapture() {
+    const node = cardRef.current;
+    if (!node) throw new Error("Banner indisponível");
+    return {
+      node,
+      options: {
+        cacheBust: true,
+        includeQueryParams: true,
+        fetchRequestInit: { cache: "reload" as RequestCache },
+        pixelRatio: 2,
+        width: node.offsetWidth,
+        height: node.offsetHeight,
+        // html-to-image copia margens computadas e desloca o card no PNG.
+        style: { margin: "0", transform: "none" },
+      },
+    };
+  }
+
   async function renderPng() {
-    if (!cardRef.current) throw new Error("Banner indisponível");
-    return toPng(cardRef.current, {
-      cacheBust: true,
-      pixelRatio: 2,
-    });
+    const { node, options } = bannerCapture();
+    return withSnapshotImages(node, () => toPng(node, options));
   }
 
   async function downloadPng() {
@@ -98,7 +177,11 @@ export default function BannerPage() {
     if (!cardRef.current || !shareQuery.data) return;
     setBusy(true);
     try {
-      if (isDiretoria && message !== shareQuery.data.bannerMessage) {
+      if (
+        isDiretoria &&
+        canEditMatchDetails(shareQuery.data.status) &&
+        message !== shareQuery.data.bannerMessage
+      ) {
         await apiUpdateMatch(accessToken!, matchId, { bannerMessage: message });
         await queryClient.invalidateQueries({ queryKey: ["share", matchId] });
       }
@@ -110,8 +193,9 @@ export default function BannerPage() {
             message,
           )
         : shareQuery.data.whatsappText;
+      const { node, options } = bannerCapture();
       const blob =
-        (await toBlob(cardRef.current, { cacheBust: true, pixelRatio: 2 })) ??
+        (await withSnapshotImages(node, () => toBlob(node, options))) ??
         dataUrlToBlob(await renderPng());
       const file = new File([blob], `baba-tjba-${matchId}.png`, {
         type: "image/png",
@@ -155,6 +239,8 @@ export default function BannerPage() {
   }
 
   const p = shareQuery.data;
+  const bannerEditable = canEditMatchDetails(p?.status);
+  const readonlyMessage = matchReadonlyMessage(p?.status);
   const starts = p ? new Date(p.startsAt) : null;
   const isBavi = isBaviMatchup(p?.blueTeamColor, p?.yellowTeamColor);
   const previewText = p
@@ -174,34 +260,50 @@ export default function BannerPage() {
       <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-extrabold text-[var(--baba-blue)]">
         Banner WhatsApp
       </h1>
-      <p className="mt-1 text-sm font-medium">
-        Confira a arte, ajuste a mensagem e envie para o grupo.
-      </p>
+      {readonlyMessage && (
+        <p className="mt-3 rounded-lg bg-baba-yellow/25 px-3 py-2 text-sm font-semibold text-baba-blue-deep">
+          {readonlyMessage}
+        </p>
+      )}
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="mt-4 flex flex-wrap gap-2 justify-end items-end">
         <button
           type="button"
           disabled={busy || !p}
           onClick={() => void shareWhatsApp()}
-          className="min-h-11 cursor-pointer rounded-md bg-[#25D366] px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
+          title="Compartilhar no WhatsApp"
+          aria-label="Compartilhar no WhatsApp"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md bg-[#25D366] text-white disabled:opacity-50"
         >
-          {busy ? "Preparando…" : "Compartilhar no WhatsApp"}
+          {busy ? (
+            <LoaderCircle className="size-5 animate-spin" aria-hidden />
+          ) : (
+            <Share2 className="size-5" aria-hidden />
+          )}
         </button>
         <button
           type="button"
           disabled={busy || !p}
           onClick={() => void downloadPng()}
-          className="min-h-11 cursor-pointer rounded-md bg-[var(--baba-yellow)] px-4 py-2 text-sm font-extrabold text-[var(--baba-blue-deep)] disabled:opacity-50"
+          title="Baixar imagem"
+          aria-label="Baixar imagem"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md bg-[var(--baba-yellow)] text-[var(--baba-blue-deep)] disabled:opacity-50"
         >
-          Baixar PNG
+          {busy ? (
+            <LoaderCircle className="size-5 animate-spin" aria-hidden />
+          ) : (
+            <Download className="size-5" aria-hidden />
+          )}
         </button>
         <button
           type="button"
           disabled={!p}
           onClick={() => void copyText()}
-          className="min-h-11 cursor-pointer rounded-md bg-[var(--baba-blue)] px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
+          title="Copiar texto"
+          aria-label="Copiar texto"
+          className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md bg-[var(--baba-blue)] text-white disabled:opacity-50"
         >
-          Copiar texto
+          <Copy className="size-5" aria-hidden />
         </button>
       </div>
 
@@ -213,34 +315,41 @@ export default function BannerPage() {
           <textarea
             value={message}
             maxLength={500}
+            disabled={!bannerEditable}
             onChange={(event) => setMessage(event.target.value)}
-            className="mt-2 min-h-24 w-full rounded-md border-2 border-baba-blue/20 px-3 py-2 text-sm font-semibold"
+            className="mt-2 min-h-24 w-full rounded-md border-2 border-baba-blue/20 px-3 py-2 text-sm font-semibold disabled:opacity-60"
           />
-          <button
-            type="button"
-            disabled={saveMessage.isPending || !p}
-            onClick={() => saveMessage.mutate()}
-            className="mt-2 min-h-11 cursor-pointer rounded-md bg-baba-blue px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
-          >
-            Salvar mensagem
-          </button>
+          {bannerEditable ? (
+            <button
+              type="button"
+              disabled={saveMessage.isPending || !p}
+              onClick={() => saveMessage.mutate()}
+              className="mt-2 min-h-11 cursor-pointer rounded-md bg-baba-blue px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
+            >
+              Salvar mensagem
+            </button>
+          ) : (
+            <p className="mt-2 text-sm font-semibold text-muted-foreground">
+              A mensagem do banner fica só para consulta depois da finalização.
+            </p>
+          )}
         </label>
       )}
 
       {p && starts && (
         <>
-          <div className="mt-6 overflow-x-auto">
+          <div className="mt-6 flex justify-center overflow-x-auto">
             <div
               ref={cardRef}
-              className="relative mx-auto w-full max-w-[360px] overflow-hidden rounded-xl border-4 border-[var(--baba-yellow)] text-white shadow-xl"
+              className="relative w-[360px] max-w-full shrink-0 overflow-hidden rounded-xl border-4 border-[var(--baba-yellow)] text-white shadow-xl"
               style={{ minHeight: 640 }}
             >
               {/* img nativo entra no PNG; o Image do Next pode falhar na captura. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src="/banner-praia-piata.jpg"
+                src={BANNER_BG_SRC}
                 alt=""
-                className="absolute inset-0 h-full w-full object-cover"
+                className="absolute inset-0 h-full w-full object-cover object-[center_42%]"
               />
               <div className="absolute inset-0 bg-gradient-to-b from-[#001a4d]/55 via-[#003a8c]/35 to-[#00122e]/80" />
               <div className="absolute inset-x-0 top-0 h-2 bg-[var(--baba-yellow)]" />
@@ -285,20 +394,33 @@ export default function BannerPage() {
                     }}
                   />
                 )}
-                {!isBavi && (
-                  <div className="mt-5 flex items-center justify-center gap-4">
-                    <span className="text-5xl" aria-hidden>
-                      ⚽
-                    </span>
-                    {(p.blueCaptainName || p.yellowCaptainName) && (
-                      <div className="rounded-lg bg-black/35 px-3 py-2 text-left">
-                        <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--baba-yellow)]">
-                          Capitães
-                        </p>
-                        <p className="font-[family-name:var(--font-display)] text-lg font-extrabold">
-                          {p.blueCaptainName ?? "—"} × {p.yellowCaptainName ?? "—"}
-                        </p>
-                      </div>
+                {!isBavi && (p.blueCaptainName || p.yellowCaptainName) && (
+                  <div className="mt-5 rounded-lg bg-black/35 px-3 py-2 text-left">
+                    <p className="text-[10px] font-bold uppercase tracking-widest text-[var(--baba-yellow)]">
+                      Capitães
+                    </p>
+                    <p className="font-[family-name:var(--font-display)] text-lg font-extrabold">
+                      {p.blueCaptainName ?? "—"} × {p.yellowCaptainName ?? "—"}
+                    </p>
+                  </div>
+                )}
+                {(p.refereeName || (p.goalkeepers ?? []).length > 0) && (
+                  <div className="mt-4 w-full rounded-lg bg-black/35 px-3 py-2 text-left">
+                    {p.refereeName && (
+                      <p className="text-sm font-extrabold">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--baba-yellow)]">
+                          Juiz{" "}
+                        </span>
+                        {p.refereeName}
+                      </p>
+                    )}
+                    {(p.goalkeepers ?? []).length > 0 && (
+                      <p className="mt-1 text-sm font-extrabold">
+                        <span className="text-[10px] font-bold uppercase tracking-widest text-[var(--baba-yellow)]">
+                          Goleiros{" "}
+                        </span>
+                        {(p.goalkeepers ?? []).map((gk) => gk.name).join(" · ")}
+                      </p>
                     )}
                   </div>
                 )}

@@ -6,18 +6,25 @@ import {
   POSITION_LABELS_PT,
 } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft } from "lucide-react";
+import { ChevronLeft, X } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
 import { BaviMatchup, ClubCrest, isBaviMatchup } from "@/components/bavi/bavi-teams";
+import { GoalkeeperPicker } from "@/components/goalkeeper-picker";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingScreen } from "@/components/loading-screen";
 import { Badge } from "@/components/ui/badge";
 import { MatchStepper } from "@/components/match-stepper";
 import { buildMatchSteps } from "@/lib/match-steps";
+import {
+  canEditAttendance,
+  canEditMatchDetails,
+  isMatchScoreboardOpen,
+  matchReadonlyMessage,
+} from "@/lib/match-status";
 import { PageHeader } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -34,6 +41,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { cn } from "@/lib/utils";
 import {
@@ -49,6 +64,7 @@ import {
   apiRemoveAttendance,
   apiTidesMonth,
   apiUpdateGuestFee,
+  apiUpdateMatch,
 } from "@/lib/api";
 import {
   GUEST_FEE_STATUS_LABEL,
@@ -77,6 +93,12 @@ export default function PartidaDetailPage() {
   const [guestFeeDrafts, setGuestFeeDrafts] = useState<Record<string, string>>(
     {},
   );
+  const [removeTarget, setRemoveTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
+  const [refereeName, setRefereeName] = useState("");
+  const [goalkeeperIds, setGoalkeeperIds] = useState<string[]>([]);
 
   const matchQuery = useQuery({
     queryKey: ["match", matchId],
@@ -93,7 +115,7 @@ export default function PartidaDetailPage() {
     enabled:
       isBavi &&
       Boolean(accessToken) &&
-      (matchQuery.data?.status === "LIVE" || matchQuery.data?.status === "FINISHED"),
+      isMatchScoreboardOpen(matchQuery.data?.status),
     queryFn: () => apiGetScoreboard(accessToken!, matchId),
   });
 
@@ -108,6 +130,12 @@ export default function PartidaDetailPage() {
     enabled: ready && isDiretoria && Boolean(accessToken),
     queryFn: () => apiListUsers(accessToken!),
   });
+
+  useEffect(() => {
+    if (!matchQuery.data) return;
+    setRefereeName(matchQuery.data.refereeName ?? "");
+    setGoalkeeperIds((matchQuery.data.goalkeepers ?? []).map((gk) => gk.id));
+  }, [matchQuery.data]);
 
   const matchParts = matchQuery.data
     ? bahiaDateParts(matchQuery.data.startsAt)
@@ -179,6 +207,22 @@ export default function PartidaDetailPage() {
       toast.error(e instanceof ApiError ? e.message : "Falha ao abrir presença"),
   });
 
+  const officialsMutation = useMutation({
+    mutationFn: () =>
+      apiUpdateMatch(accessToken!, matchId, {
+        refereeName: refereeName.trim() || null,
+        goalkeeperIds,
+      }),
+    onSuccess: () => {
+      toast.success("Juiz e goleiros salvos");
+      invalidate();
+    },
+    onError: (e) =>
+      toast.error(
+        e instanceof ApiError ? e.message : "Falha ao salvar juiz e goleiros",
+      ),
+  });
+
   const addMemberMutation = useMutation({
     mutationFn: () => apiAddMemberAttendance(accessToken!, matchId, memberId),
     onSuccess: () => {
@@ -220,6 +264,7 @@ export default function PartidaDetailPage() {
       apiRemoveAttendance(accessToken!, matchId, attendanceId),
     onSuccess: () => {
       toast.success("Removido da presença");
+      setRemoveTarget(null);
       invalidate();
     },
     onError: (e) =>
@@ -256,6 +301,21 @@ export default function PartidaDetailPage() {
   const attendance = attendanceQuery.data ?? [];
   const base = `/partidas/${matchId}`;
   const listOpen = Boolean(match && match.status !== "DRAFT");
+  const attendanceEditable = canEditAttendance(match?.status);
+  const detailsEditable = canEditMatchDetails(match?.status);
+  const readonlyMessage = matchReadonlyMessage(match?.status);
+  const fieldAttendance = attendance.filter((row) => row.userRole !== "GOLEIRO");
+  const goalkeeperAttendance = attendance.filter(
+    (row) => row.userRole === "GOLEIRO",
+  );
+  const goalkeeperOptions = (usersQuery.data ?? [])
+    .filter(
+      (u) =>
+        u.active &&
+        (u.accountStatus ?? "ACTIVE") === "ACTIVE" &&
+        u.role === "GOLEIRO",
+    )
+    .map((u) => ({ id: u.id, name: u.name }));
   const steps = buildMatchSteps(matchId, match?.status, "presenca");
 
   return (
@@ -284,6 +344,11 @@ export default function PartidaDetailPage() {
               {matchStatusLabel(match.status)}
             </strong>
           </p>
+          {readonlyMessage && (
+            <p className="mt-3 rounded-lg bg-baba-yellow/25 px-3 py-2 text-sm font-semibold text-baba-blue-deep">
+              {readonlyMessage}
+            </p>
+          )}
           {isBavi && (
             <BaviMatchup
               className="mt-3"
@@ -306,6 +371,17 @@ export default function PartidaDetailPage() {
             <p className="mt-1 text-xs font-medium text-muted-foreground">
               Capitães: {match.blueCaptainName ?? "—"} ×{" "}
               {match.yellowCaptainName ?? "—"}
+            </p>
+          )}
+          {(match.refereeName || (match.goalkeepers ?? []).length > 0) && (
+            <p className="mt-1 text-xs font-medium text-muted-foreground">
+              {match.refereeName ? `Juiz: ${match.refereeName}` : ""}
+              {match.refereeName && (match.goalkeepers ?? []).length > 0
+                ? " · "
+                : ""}
+              {(match.goalkeepers ?? []).length > 0
+                ? `Goleiros: ${(match.goalkeepers ?? []).map((gk) => gk.name).join(", ")}`
+                : ""}
             </p>
           )}
           {matchTideDay && (
@@ -372,6 +448,7 @@ export default function PartidaDetailPage() {
         )}
         {(match?.status === "PICKING" ||
           match?.status === "LIVE" ||
+          match?.status === "FINALIZED" ||
           match?.status === "FINISHED") && (
           <Link
             href={`${base}/escalacao`}
@@ -383,7 +460,7 @@ export default function PartidaDetailPage() {
             {match.status === "PICKING" ? "Acompanhar bate" : "Ver escalação"}
           </Link>
         )}
-        {(match?.status === "LIVE" || match?.status === "FINISHED") && (
+        {isMatchScoreboardOpen(match?.status) && (
           <Link
             href={`${base}/jogo`}
             className={cn(buttonVariants({ size: "sm" }), "min-h-10 font-extrabold")}
@@ -404,6 +481,50 @@ export default function PartidaDetailPage() {
         )}
       </div>
 
+      {isDiretoria && match && (
+        <Card className="mt-6 border-2 border-baba-blue/20">
+          <CardHeader>
+            <CardTitle className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+              Juiz e goleiros
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="flex flex-col gap-2">
+              <label htmlFor="edit-referee" className="text-xs font-bold">
+                Juiz
+              </label>
+              <Input
+                id="edit-referee"
+                className="min-h-11 font-semibold"
+                maxLength={120}
+                disabled={!detailsEditable}
+                value={refereeName}
+                onChange={(e) => setRefereeName(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <p className="text-xs font-bold">Goleiros</p>
+              <GoalkeeperPicker
+                options={goalkeeperOptions}
+                value={goalkeeperIds}
+                onChange={setGoalkeeperIds}
+                disabled={!detailsEditable}
+              />
+            </div>
+            {detailsEditable && (
+              <Button
+                type="button"
+                className="min-h-11 font-extrabold"
+                disabled={officialsMutation.isPending}
+                onClick={() => officialsMutation.mutate()}
+              >
+                {officialsMutation.isPending ? "Salvando…" : "Salvar juiz e goleiros"}
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
       {isDiretoria && !listOpen && match && (
         <Card className="mt-6 border-2 border-baba-blue/20">
           <CardHeader>
@@ -419,7 +540,7 @@ export default function PartidaDetailPage() {
         </Card>
       )}
 
-      {isDiretoria && listOpen && (
+      {isDiretoria && attendanceEditable && (
         <Card className="mt-6 border-2 border-baba-blue/20">
           <CardHeader>
             <CardTitle className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
@@ -511,10 +632,10 @@ export default function PartidaDetailPage() {
         </h2>
         <p className="mt-1 text-xs font-medium text-muted-foreground">
           Associados primeiro, depois convidados; em cada grupo, pela ordem de
-          chegada.
+          chegada. Goleiros ficam no final, fora dessa ordem.
         </p>
         <ul className="mt-3 space-y-2">
-          {attendance.map((row) => (
+          {fieldAttendance.map((row) => (
             <li
               key={row.id}
               className={`flex flex-wrap items-center justify-between gap-2 rounded-lg px-3 py-2 text-sm font-semibold ${
@@ -600,7 +721,7 @@ export default function PartidaDetailPage() {
                     </span>
                   </div>
                 )}
-                {isDiretoria && row.kind === "GUEST" && (
+                {isDiretoria && attendanceEditable && row.kind === "GUEST" && (
                   <div className="ml-8 mt-2 flex flex-col gap-2 sm:flex-row sm:items-center">
                     <Input
                       inputMode="decimal"
@@ -675,18 +796,32 @@ export default function PartidaDetailPage() {
                   </div>
                 )}
               </div>
-              {isDiretoria && listOpen && (
+              {isDiretoria && attendanceEditable && (
                 <button
                   type="button"
-                  onClick={() => removeMutation.mutate(row.id)}
-                  className="cursor-pointer text-xs font-bold text-red-700 underline"
+                  disabled={removeMutation.isPending}
+                  aria-label={`Remover ${
+                    row.kind === "GUEST"
+                      ? (row.guestName ?? "convidado")
+                      : (row.userName ?? "jogador")
+                  } da presença`}
+                  onClick={() =>
+                    setRemoveTarget({
+                      id: row.id,
+                      name:
+                        row.kind === "GUEST"
+                          ? (row.guestName ?? "convidado")
+                          : (row.userName ?? "jogador"),
+                    })
+                  }
+                  className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-red-700 disabled:pointer-events-none disabled:opacity-50"
                 >
-                  Remover
+                  <X className="size-4" aria-hidden />
                 </button>
               )}
             </li>
           ))}
-          {attendance.length === 0 && (
+          {fieldAttendance.length === 0 && goalkeeperAttendance.length === 0 && (
             <li className="mt-3">
               <EmptyState
                 title="Lista vazia"
@@ -699,7 +834,85 @@ export default function PartidaDetailPage() {
             </li>
           )}
         </ul>
+        {goalkeeperAttendance.length > 0 && (
+          <div className="mt-5">
+            <h3 className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+              Goleiros
+            </h3>
+            <ul className="mt-3 space-y-2">
+              {goalkeeperAttendance.map((row) => (
+                <li
+                  key={row.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-card px-3 py-2 text-sm font-semibold ring-1 ring-baba-blue/15"
+                >
+                  <div>
+                    {row.userName}{" "}
+                    <span className="text-xs font-bold text-muted-foreground">
+                      (GOLEIRO)
+                    </span>
+                  </div>
+                  {isDiretoria && attendanceEditable && (
+                    <button
+                      type="button"
+                      disabled={removeMutation.isPending}
+                      aria-label={`Remover ${row.userName ?? "goleiro"} da presença`}
+                      onClick={() =>
+                        setRemoveTarget({
+                          id: row.id,
+                          name: row.userName ?? "goleiro",
+                        })
+                      }
+                      className="inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-md text-red-700 disabled:pointer-events-none disabled:opacity-50"
+                    >
+                      <X className="size-4" aria-hidden />
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
       </section>
+
+      <Sheet
+        open={Boolean(removeTarget)}
+        onOpenChange={(open) => {
+          if (!open && !removeMutation.isPending) setRemoveTarget(null);
+        }}
+      >
+        <SheetContent side="bottom" className="max-h-[90vh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle>
+              Remover {removeTarget?.name ?? "jogador"} da presença?
+            </SheetTitle>
+            <SheetDescription>
+              A pessoa sai da lista desta partida. Dá para incluir de novo se a
+              presença ainda estiver aberta.
+            </SheetDescription>
+          </SheetHeader>
+          <SheetFooter className="flex-row gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 flex-1 cursor-pointer font-extrabold"
+              disabled={removeMutation.isPending}
+              onClick={() => setRemoveTarget(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              className="min-h-11 flex-1 cursor-pointer bg-red-700 font-extrabold text-white hover:bg-red-800"
+              disabled={!removeTarget || removeMutation.isPending}
+              onClick={() => {
+                if (removeTarget) removeMutation.mutate(removeTarget.id);
+              }}
+            >
+              {removeMutation.isPending ? "Removendo…" : "Remover"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </AppShell>
   );
 }

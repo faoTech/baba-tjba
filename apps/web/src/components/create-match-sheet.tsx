@@ -1,12 +1,13 @@
 "use client";
 
-import { MatchType } from "@baba-tjba/shared";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { MatchType, UserRole } from "@baba-tjba/shared";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import toast from "react-hot-toast";
 import { BaviMatchup } from "@/components/bavi/bavi-teams";
+import { GoalkeeperPicker } from "@/components/goalkeeper-picker";
 import { TideDayOverview } from "@/components/tide-day-overview";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,7 +28,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { ApiError, apiCreateMatch } from "@/lib/api";
+import { ApiError, apiCreateMatch, apiUserDirectory } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth-store";
 
 const MATCH_TYPE_ITEMS: { value: string; label: string }[] = [
@@ -52,6 +53,16 @@ export function CreateMatchSheet({
   const [startsLocal, setStartsLocal] = useState("");
   // null mantém o título padrão do tipo escolhido.
   const [customTitle, setCustomTitle] = useState<string | null>(null);
+  const [refereeName, setRefereeName] = useState("");
+  const [goalkeeperIds, setGoalkeeperIds] = useState<string[]>([]);
+  const directoryQuery = useQuery({
+    queryKey: ["users-directory"],
+    enabled: open && Boolean(accessToken),
+    queryFn: () => apiUserDirectory(accessToken!),
+  });
+  const goalkeeperOptions = (directoryQuery.data ?? [])
+    .filter((user) => user.role === UserRole.GOLEIRO)
+    .map((user) => ({ id: user.id, name: user.name }));
   const isBavi = matchType === MatchType.BAVI;
   const defaultTitle = isBavi
     ? `BaVi ${(startsLocal ? new Date(startsLocal) : new Date()).getFullYear()}`
@@ -66,6 +77,8 @@ export function CreateMatchSheet({
         title,
         type: matchType,
         location: "Praia de Piatã",
+        refereeName: refereeName.trim() || undefined,
+        goalkeeperIds,
       });
     },
     onSuccess: (match) => {
@@ -74,6 +87,8 @@ export function CreateMatchSheet({
       setMatchType(baviOnly ? MatchType.BAVI : MatchType.REGULAR);
       setStartsLocal("");
       setCustomTitle(null);
+      setRefereeName("");
+      setGoalkeeperIds([]);
       void queryClient.invalidateQueries({ queryKey: ["matches"] });
       void queryClient.invalidateQueries({ queryKey: ["bavi"] });
       router.push(`/partidas/${match.id}`);
@@ -179,6 +194,30 @@ export function CreateMatchSheet({
                 className="min-h-11 font-semibold"
                 value={startsLocal}
                 onChange={(e) => setStartsLocal(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label htmlFor="match-referee" className="text-xs font-bold">
+                Juiz
+              </Label>
+              <Input
+                id="match-referee"
+                className="min-h-11 font-semibold"
+                maxLength={120}
+                placeholder="Nome do juiz"
+                value={refereeName}
+                onChange={(e) => setRefereeName(e.target.value)}
+              />
+            </div>
+            <div className="flex flex-col gap-2">
+              <Label className="text-xs font-bold">Goleiros</Label>
+              <p className="text-xs font-medium text-muted-foreground">
+                Escolha os goleiros desta partida. O time fica para a escalação.
+              </p>
+              <GoalkeeperPicker
+                options={goalkeeperOptions}
+                value={goalkeeperIds}
+                onChange={setGoalkeeperIds}
               />
             </div>
             {accessToken && (

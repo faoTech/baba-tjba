@@ -57,6 +57,7 @@ export class RankingsService {
   ): Promise<RankingRow[]> {
     const matchIds = await this.seasonMatchIds(year, [
       MatchStatus.FINISHED,
+      MatchStatus.FINALIZED,
       MatchStatus.LIVE,
     ]);
     if (!matchIds.length) return [];

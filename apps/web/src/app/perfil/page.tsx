@@ -111,7 +111,11 @@ export default function PerfilPage() {
         shirtNumber: parseOptionalShirt(shirtNumber),
         baviShirtNumber: parseOptionalShirt(baviShirtNumber),
         positions:
-          user?.role === UserRole.SOCIO_TORCEDOR ? [] : positions,
+          user?.role === UserRole.SOCIO_TORCEDOR
+            ? []
+            : user?.role === UserRole.GOLEIRO
+              ? [PlayerPosition.GK]
+              : positions,
         heartTeam,
       });
       if (!parsed.success) {
@@ -143,6 +147,7 @@ export default function PerfilPage() {
   });
 
   function togglePosition(pos: string) {
+    if (user?.role === UserRole.GOLEIRO) return;
     setPositions((prev) => {
       if (prev.includes(pos)) return prev.filter((p) => p !== pos);
       if (prev.length >= 3) {
@@ -252,12 +257,19 @@ export default function PerfilPage() {
             Posições
           </h2>
           <div className="flex flex-wrap gap-2">
-            {Object.values(PlayerPosition).map((pos) => {
-              const selected = positions.includes(pos);
+            {(user?.role === UserRole.GOLEIRO
+              ? [PlayerPosition.GK]
+              : Object.values(PlayerPosition)
+            ).map((pos) => {
+              const selected =
+                user?.role === UserRole.GOLEIRO
+                  ? pos === PlayerPosition.GK
+                  : positions.includes(pos);
               return (
                 <button
                   key={pos}
                   type="button"
+                  disabled={user?.role === UserRole.GOLEIRO}
                   onClick={() => togglePosition(pos)}
                   className={`rounded-md px-3 py-2 text-sm font-bold ${
                     selected
