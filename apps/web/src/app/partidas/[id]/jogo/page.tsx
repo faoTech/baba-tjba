@@ -1,6 +1,6 @@
 "use client";
 
-import { MatchEventType, matchStatusLabel } from "@baba-tjba/shared";
+import { MatchEventType, matchEventLabel, matchStatusLabel } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
@@ -8,6 +8,9 @@ import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { MatchStepper } from "@/components/match-stepper";
+import { useMatchStepGuard } from "@/hooks/use-match-step-guard";
+import { buildMatchSteps } from "@/lib/match-steps";
 import { BaviMatchup, ClubCrest, isBaviMatchup, teamName } from "@/components/bavi/bavi-teams";
 import {
   Select,
@@ -71,6 +74,7 @@ export default function JogoPage() {
       { value: MatchEventType.GOAL, label: "Gol" },
       { value: MatchEventType.YELLOW_CARD, label: "Cartão amarelo" },
       { value: MatchEventType.RED_CARD, label: "Cartão vermelho" },
+      { value: MatchEventType.BLUE_CARD, label: "Cartão azul" },
     ],
     [],
   );
@@ -90,7 +94,7 @@ export default function JogoPage() {
         .filter((p) => p.attendanceId !== playerId)
         .map((p) => ({
           value: p.attendanceId,
-          label: p.displayName,
+          label: `${p.displayName} (${teamName(p.team)})`,
         })),
     [lineupPlayers, playerId],
   );
@@ -172,6 +176,9 @@ export default function JogoPage() {
       toast.error(e instanceof ApiError ? e.message : "Falha ao votar"),
   });
 
+  const board = scoreQuery.data;
+  const unlocked = useMatchStepGuard(matchId, board?.status, "jogo");
+
   if (!ready) {
     return (
       <main className="flex min-h-dvh items-center justify-center">
@@ -180,9 +187,16 @@ export default function JogoPage() {
     );
   }
 
-  const board = scoreQuery.data;
+  if (!board || !unlocked) {
+    return (
+      <main className="flex min-h-dvh items-center justify-center">
+        Carregando…
+      </main>
+    );
+  }
 
   const isBavi = isBaviMatchup(board?.blueTeamColor, board?.yellowTeamColor);
+  const steps = buildMatchSteps(matchId, board?.status, "jogo");
 
   return (
     <AppShell>
@@ -193,6 +207,9 @@ export default function JogoPage() {
         <ChevronLeft className="size-4" />
         Partida
       </Link>
+      <div className="mt-3">
+        <MatchStepper steps={steps} />
+      </div>
 
       {isBavi && board && (
         <BaviMatchup
@@ -212,14 +229,14 @@ export default function JogoPage() {
         <div className="mt-3 flex items-center justify-center gap-6 font-[family-name:var(--font-display)] text-5xl font-extrabold">
           <div>
             <p className="text-sm font-bold text-white/80">
-              {board?.blueTeamColor ?? "BLUE"}
+              {teamName(board?.blueTeamColor, "Azul")}
             </p>
             <p>{board?.blueScore ?? 0}</p>
           </div>
           <span className="text-3xl text-[var(--baba-yellow)]">×</span>
           <div>
             <p className="text-sm font-bold text-white/80">
-              {board?.yellowTeamColor ?? "YELLOW"}
+              {teamName(board?.yellowTeamColor, "Amarelo")}
             </p>
             <p>{board?.yellowScore ?? 0}</p>
           </div>
@@ -320,7 +337,7 @@ export default function JogoPage() {
             type="button"
             disabled={!playerId || createMutation.isPending}
             onClick={() => createMutation.mutate()}
-            className="mt-3 rounded-md bg-[var(--baba-blue)] px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
+            className="mt-3 cursor-pointer rounded-md bg-[var(--baba-blue)] px-4 py-2 text-sm font-extrabold text-white disabled:opacity-50"
           >
             Registrar
           </button>
@@ -341,7 +358,28 @@ export default function JogoPage() {
               >
                 <span>
                   {event.minute != null ? `${event.minute}' ` : ""}
-                  <strong>{event.type}</strong> — {event.playerName}
+                  <strong className="inline-flex items-center gap-1">
+                    {event.type === MatchEventType.BLUE_CARD && (
+                      <span
+                        className="inline-block h-3 w-2 rounded-[2px] bg-[#1d4ed8]"
+                        aria-hidden
+                      />
+                    )}
+                    {event.type === MatchEventType.YELLOW_CARD && (
+                      <span
+                        className="inline-block h-3 w-2 rounded-[2px] bg-[#facc15]"
+                        aria-hidden
+                      />
+                    )}
+                    {event.type === MatchEventType.RED_CARD && (
+                      <span
+                        className="inline-block h-3 w-2 rounded-[2px] bg-[#dc2626]"
+                        aria-hidden
+                      />
+                    )}
+                    {matchEventLabel(event.type)}
+                  </strong>{" "}
+                  — {event.playerName}
                   {event.relatedPlayerName && event.type === "GOAL" && (
                     <span className="text-xs text-[var(--baba-ink)]/60">
                       {" "}
@@ -356,7 +394,7 @@ export default function JogoPage() {
                 {isDiretoria && (
                   <button
                     type="button"
-                    className="text-xs font-bold text-red-700"
+                    className="cursor-pointer text-xs font-bold text-red-700"
                     onClick={() => deleteMutation.mutate(event.id)}
                   >
                     Remover

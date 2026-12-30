@@ -4,6 +4,8 @@ import { UserRole } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useMatchStepGuard } from "@/hooks/use-match-step-guard";
+import { buildMatchSteps } from "@/lib/match-steps";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
 import { ClubCrest, baviClub, teamName } from "@/components/bavi/bavi-teams";
@@ -77,51 +79,35 @@ export default function CapitaesPage() {
       toast.error(e instanceof ApiError ? e.message : "Não foi possível iniciar o bate"),
   });
 
+  const match = matchQuery.data;
+  const unlocked = useMatchStepGuard(matchId, match?.status, "capitaes");
+
   if (!ready) return <LoadingScreen variant="plain" />;
 
-  const match = matchQuery.data;
   const members = (attendanceQuery.data ?? []).filter(
     (a) => a.kind === "MEMBER" && a.userId,
   );
-  const captainItems = (excludeId?: string | null) =>
+  const isBavi = match?.type === "BAVI";
+  const clubFor = (team?: string) =>
+    baviClub(team) ? team : team === match?.blueTeamColor ? "BAHIA" : "VITORIA";
+  const fitsTeam = (userId: string | null | undefined, team?: string) =>
+    !isBavi || members.some((m) => m.userId === userId && m.heartTeam === clubFor(team));
+  const captainItems = (excludeId: string | null | undefined, team?: string) =>
     members
-      .filter((m) => m.userId !== excludeId)
+      .filter((m) => m.userId !== excludeId && fitsTeam(m.userId, team))
       .map((m) => ({
         value: m.userId!,
         label: `#${m.arrivalOrder} ${m.userName}`,
       }));
 
   const base = `/partidas/${matchId}`;
-  const steps = [
-    {
-      id: "presenca",
-      label: "Presença",
-      href: base,
-      done: true,
-      active: false,
-    },
-    {
-      id: "capitaes",
-      label: "Capitães & moeda",
-      href: `${base}/capitaes`,
-      done: Boolean(match?.coinTossDone),
-      active: true,
-    },
-    {
-      id: "bate",
-      label: "Bate",
-      href: `${base}/escalacao`,
-      done: match?.status === "LIVE" || match?.status === "FINISHED",
-      active: false,
-    },
-    {
-      id: "jogo",
-      label: "Jogo",
-      href: `${base}/jogo`,
-      done: match?.status === "FINISHED",
-      active: false,
-    },
-  ];
+  const steps = buildMatchSteps(matchId, match?.status, "capitaes", {
+    captainsLabel: "Capitães & moeda",
+  });
+
+  if (!match || !unlocked) {
+    return <LoadingScreen variant="plain" />;
+  }
 
   if (!isDiretoria) {
     return (
@@ -154,7 +140,11 @@ export default function CapitaesPage() {
       <PageHeader
         className="mt-4"
         title="Capitães & moeda"
-        description="Escolha os capitães na lista de presença e sorteie quem começa o bate."
+        description={
+          isBavi
+            ? "No BaVi, cada capitão precisa ter o respectivo clube como time do coração."
+            : "Escolha os capitães na lista de presença e sorteie quem começa o bate."
+        }
       />
 
       <div className="mt-6 grid gap-4 md:grid-cols-2">
@@ -168,12 +158,12 @@ export default function CapitaesPage() {
           <CardContent>
             <CaptainSelect
               label={`Capitão ${teamName(match?.blueTeamColor)}`}
-              items={captainItems(match?.yellowCaptainId)}
+              items={captainItems(match?.yellowCaptainId, match?.blueTeamColor)}
               value={match?.blueCaptainId ?? null}
+              staleLabel={fitsTeam(match?.blueCaptainId, match?.blueTeamColor) ? undefined : `${match?.blueCaptainName ?? "Capitão"} (fora do time)`}
               onChange={(value) =>
                 updateCaptains.mutate({
                   blueCaptainId: value,
-                  yellowCaptainId: match?.yellowCaptainId,
                 })
               }
             />
@@ -189,12 +179,12 @@ export default function CapitaesPage() {
           <CardContent>
             <CaptainSelect
               label={`Capitão ${teamName(match?.yellowTeamColor)}`}
-              items={captainItems(match?.blueCaptainId)}
+              items={captainItems(match?.blueCaptainId, match?.yellowTeamColor)}
               value={match?.yellowCaptainId ?? null}
+              staleLabel={fitsTeam(match?.yellowCaptainId, match?.yellowTeamColor) ? undefined : `${match?.yellowCaptainName ?? "Capitão"} (fora do time)`}
               onChange={(value) =>
                 updateCaptains.mutate({
                   yellowCaptainId: value,
-                  blueCaptainId: match?.blueCaptainId,
                 })
               }
             />
@@ -204,8 +194,8 @@ export default function CapitaesPage() {
 
       <div className="mt-8">
         <CoinToss
-          blueLabel={teamName(match?.blueTeamColor, `Time ${match?.blueTeamColor}`)}
-          yellowLabel={teamName(match?.yellowTeamColor, `Time ${match?.yellowTeamColor}`)}
+          blueLabel={teamName(match?.blueTeamColor, "Azul")}
+          yellowLabel={teamName(match?.yellowTeamColor, "Amarelo")}
           winnerTeam={match?.firstPickTeam ?? null}
           blueTeamColor={match?.blueTeamColor ?? "BLUE"}
           yellowTeamColor={match?.yellowTeamColor ?? "YELLOW"}
@@ -220,7 +210,7 @@ export default function CapitaesPage() {
 
       <Button
         type="button"
-        className="mt-8 min-h-11 w-full font-extrabold md:w-auto"
+        className="mt-8 min-h-11 w-full cursor-pointer font-extrabold md:w-auto"
         disabled={!canStart || startPicking.isPending}
         onClick={() => startPicking.mutate()}
       >
@@ -236,8 +226,10 @@ function CaptainSelect({
   label,
   items,
   value,
+  staleLabel,
   onChange,
 }: {
+  staleLabel?: string;
   label: string;
   items: { value: string; label: string }[];
   value: string | null;
@@ -246,9 +238,11 @@ function CaptainSelect({
   const options = value
     ? [{ value: NO_CAPTAIN, label: "Remover capitão" }, ...items]
     : items;
+  const labels =
+    value && staleLabel ? [...options, { value, label: staleLabel }] : options;
   return (
     <Select
-      items={options}
+      items={labels}
       value={value}
       disabled={options.length === 0}
       onValueChange={(next) => {

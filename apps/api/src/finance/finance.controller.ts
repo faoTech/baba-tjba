@@ -114,6 +114,25 @@ export class FinanceController {
     });
   }
 
+  @Get('members-outside')
+  @Roles(UserRole.DIRETORIA)
+  @ApiQuery({ name: 'year', required: false })
+  @ApiQuery({ name: 'month', required: false })
+  @ApiQuery({ name: 'q', required: false })
+  @ApiOkResponse({ description: 'Associados e sócios fora da cobrança' })
+  membersOutside(
+    @Query('year') year?: string,
+    @Query('month') month?: string,
+    @Query('q') q?: string,
+  ): Promise<FinanceMemberRow[]> {
+    const competence = this.competence(year, month);
+    return this.financeService.listOutsideBilling({
+      year: competence.year,
+      month: competence.month,
+      q,
+    });
+  }
+
   @Get('members/:userId')
   @Roles(UserRole.DIRETORIA)
   @ApiQuery({ name: 'year', required: false })

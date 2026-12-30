@@ -1,4 +1,4 @@
-import { UserRole } from '@baba-tjba/shared';
+import { AccountStatus, UserRole } from '@baba-tjba/shared';
 import {
   Column,
   CreateDateColumn,
@@ -28,6 +28,29 @@ export class User {
 
   @Column({ default: true })
   active!: boolean;
+
+  @Column({
+    name: 'account_status',
+    type: 'enum',
+    enum: AccountStatus,
+    default: AccountStatus.ACTIVE,
+  })
+  accountStatus!: AccountStatus;
+
+  @Column({
+    name: 'account_status_reason',
+    type: 'varchar',
+    length: 500,
+    nullable: true,
+  })
+  accountStatusReason!: string | null;
+
+  @Column({
+    name: 'account_status_changed_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  accountStatusChangedAt!: Date | null;
 
   @Column({ name: 'must_change_password', default: false })
   mustChangePassword!: boolean;

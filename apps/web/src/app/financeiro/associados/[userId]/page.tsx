@@ -28,8 +28,10 @@ import {
   type PublicFee,
 } from "@/lib/api";
 import {
+  ACCOUNT_STATUS_LABEL,
   FEE_STATUS_LABEL,
   ROLE_LABEL,
+  accountStatusClass,
   feeStatusClass,
 } from "@/lib/finance-labels";
 import { MONTH_LABELS, formatBRL } from "@/lib/money";
@@ -139,6 +141,23 @@ export default function FinanceiroAssociadoPage() {
               <p className="mt-2 text-sm font-medium">
                 {detail.eligibility.reason}
               </p>
+              {(detail.accountStatus ?? "ACTIVE") !== "ACTIVE" && (
+                <div className="mt-3">
+                  <Badge
+                    className={accountStatusClass(
+                      detail.accountStatus ?? "ACTIVE",
+                    )}
+                  >
+                    {ACCOUNT_STATUS_LABEL[detail.accountStatus] ??
+                      detail.accountStatus}
+                  </Badge>
+                  {detail.accountStatusReason && (
+                    <p className="mt-2 text-sm font-medium">
+                      {detail.accountStatusReason}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
             <p className="text-sm font-semibold text-muted-foreground">
               {detail.phone}
@@ -180,17 +199,27 @@ export default function FinanceiroAssociadoPage() {
               <CardTitle className="font-[family-name:var(--font-display)] text-xl font-extrabold text-baba-blue">
                 {MONTH_LABELS[fee.month - 1]}
               </CardTitle>
-              <Badge className={feeStatusClass(fee.status)}>
-                {FEE_STATUS_LABEL[fee.status]}
+              <Badge
+                className={
+                  fee.billingPaused
+                    ? "bg-slate-200 text-slate-900"
+                    : feeStatusClass(fee.status)
+                }
+              >
+                {fee.billingPaused
+                  ? "Fora da cobrança"
+                  : FEE_STATUS_LABEL[fee.status]}
               </Badge>
             </CardHeader>
             <CardContent className="space-y-2">
               <p className="text-sm font-semibold">
-                {fee.status === FeeStatus.PAID
-                  ? formatBRL(fee.amountCents)
-                  : fee.amountCents != null
-                    ? `Previsto ${formatBRL(fee.amountCents)}`
-                    : "Sem valor"}
+                {fee.billingPaused && fee.status !== FeeStatus.PAID
+                  ? "Mensalidade pausada neste mês"
+                  : fee.status === FeeStatus.PAID
+                    ? formatBRL(fee.amountCents)
+                    : fee.amountCents != null
+                      ? `Previsto ${formatBRL(fee.amountCents)}`
+                      : "Sem valor"}
               </p>
               <p className="text-xs font-medium text-muted-foreground">
                 {fee.paidAt
@@ -203,18 +232,20 @@ export default function FinanceiroAssociadoPage() {
                 </p>
               )}
               <div className="flex flex-wrap gap-2 pt-1">
-                <Button
-                  type="button"
-                  className="min-h-11 font-extrabold"
-                  onClick={() => setSelected(fee)}
-                >
-                  {fee.status === FeeStatus.PAID ? "Editar" : "Receber"}
-                </Button>
-                {fee.status === FeeStatus.PAID && (
+                {!(fee.billingPaused && fee.status !== FeeStatus.PAID) && (
+                  <Button
+                    type="button"
+                    className="min-h-11 cursor-pointer font-extrabold"
+                    onClick={() => setSelected(fee)}
+                  >
+                    {fee.status === FeeStatus.PAID ? "Editar" : "Receber"}
+                  </Button>
+                )}
+                {fee.status === FeeStatus.PAID && !fee.billingPaused && (
                   <Button
                     type="button"
                     variant="outline"
-                    className="min-h-11 font-extrabold"
+                    className="min-h-11 cursor-pointer font-extrabold"
                     disabled={payMutation.isPending}
                     onClick={() =>
                       payMutation.mutate({

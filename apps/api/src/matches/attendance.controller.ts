@@ -21,6 +21,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { AttendanceService } from './attendance.service';
 import type { PublicAttendance } from './attendance.service';
+import { LineupService } from './lineup.service';
 import { UpdateGuestFeeDto } from '../finance/dto/update-guest-fee.dto';
 import { FinanceService } from '../finance/finance.service';
 import type { PublicGuestFee } from '../finance/finance.service';
@@ -35,6 +36,7 @@ export class AttendanceController {
   constructor(
     private readonly attendanceService: AttendanceService,
     private readonly financeService: FinanceService,
+    private readonly lineupService: LineupService,
   ) {}
 
   @Get()
@@ -56,21 +58,25 @@ export class AttendanceController {
   @Post('members')
   @Roles(UserRole.DIRETORIA)
   @ApiCreatedResponse({ description: 'Adiciona associado/goleiro na presença' })
-  addMember(
+  async addMember(
     @Param('matchId', ParseUUIDPipe) matchId: string,
     @Body() dto: AddMemberAttendanceDto,
   ): Promise<PublicAttendance> {
-    return this.attendanceService.addMember(matchId, dto.userId);
+    const row = await this.attendanceService.addMember(matchId, dto.userId);
+    await this.lineupService.assignLateArrival(matchId, row.id);
+    return row;
   }
 
   @Post('guests')
   @Roles(UserRole.DIRETORIA)
   @ApiCreatedResponse({ description: 'Adiciona convidado (sem login)' })
-  addGuest(
+  async addGuest(
     @Param('matchId', ParseUUIDPipe) matchId: string,
     @Body() dto: AddGuestAttendanceDto,
   ): Promise<PublicAttendance> {
-    return this.attendanceService.addGuest(matchId, dto);
+    const row = await this.attendanceService.addGuest(matchId, dto);
+    await this.lineupService.assignLateArrival(matchId, row.id);
+    return row;
   }
 
   @Post('refresh-eligibility')

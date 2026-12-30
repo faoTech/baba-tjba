@@ -1,4 +1,4 @@
-import { UserRole } from '@baba-tjba/shared';
+import { AccountStatus, UserRole } from '@baba-tjba/shared';
 import {
   Body,
   Controller,
@@ -19,6 +19,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { AccountActionDto } from './dto/account-action.dto';
 import { CompleteOnboardingDto } from './dto/complete-onboarding.dto';
 import { CreateUserDto } from './dto/create-user.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
@@ -29,7 +30,11 @@ import { User } from './entities/user.entity';
 import { PlayerProfilesService } from './player-profiles.service';
 import type { PublicPlayerProfile } from './player-profiles.service';
 import { UsersService } from './users.service';
-import type { CreatedInvite, PublicUser } from './users.service';
+import type {
+  CreatedInvite,
+  PublicAccountAction,
+  PublicUser,
+} from './users.service';
 
 @ApiTags('users')
 @ApiBearerAuth()
@@ -55,7 +60,9 @@ export class UsersController {
   async directory(): Promise<
     Array<{ id: string; name: string; role: UserRole; positions: string[] }>
   > {
-    const users = (await this.usersService.list()).filter((u) => u.active);
+    const users = (await this.usersService.list()).filter(
+      (u) => u.active && u.accountStatus === AccountStatus.ACTIVE,
+    );
     const positions = await this.profilesService.positionsByUserIds(
       users.map((u) => u.id),
     );
@@ -104,6 +111,26 @@ export class UsersController {
     @Body() dto: UpdatePlayerProfileDto,
   ): Promise<PublicPlayerProfile> {
     return this.profilesService.update(user.id, dto);
+  }
+
+  @Get(':id/account-actions')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Histórico de ações da conta' })
+  listAccountActions(
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<PublicAccountAction[]> {
+    return this.usersService.listAccountActions(id);
+  }
+
+  @Post(':id/account-actions')
+  @Roles(UserRole.DIRETORIA)
+  @ApiOkResponse({ description: 'Aplica ação de conta com justificativa' })
+  applyAccountAction(
+    @CurrentUser() actor: User,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: AccountActionDto,
+  ): Promise<PublicUser> {
+    return this.usersService.applyAccountAction(actor, id, dto);
   }
 
   @Get(':id/profile')

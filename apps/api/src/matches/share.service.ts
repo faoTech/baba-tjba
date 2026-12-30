@@ -1,3 +1,9 @@
+import {
+  DEFAULT_BANNER_MESSAGE,
+  MATCH_MAPS_URL,
+  MATCH_VENUE_ADDRESS,
+  MatchType,
+} from '@baba-tjba/shared';
 import { Injectable } from '@nestjs/common';
 import { MatchesService } from './matches.service';
 
@@ -16,6 +22,7 @@ export type MatchSharePayload = {
   blueTeamColor: string;
   yellowTeamColor: string;
   slogan: string;
+  bannerMessage: string;
   whatsappText: string;
   appLink: string;
 };
@@ -47,14 +54,19 @@ export class ShareService {
       match.blueCaptainName || match.yellowCaptainName
         ? `Capitães: ${match.blueCaptainName ?? '—'} × ${match.yellowCaptainName ?? '—'}`
         : '';
+    const bannerMessage = match.bannerMessage?.trim() || DEFAULT_BANNER_MESSAGE;
 
     const whatsappText = [
       `⚽ *${title}*`,
-      match.type === 'BAVI' ? '🔵⚪🔴 Bahia × Vitória 🔴⚫' : '',
+      match.type === MatchType.BAVI ? '🔵⚪🔴 Bahia × Vitória 🔴⚫' : '',
       `📍 ${match.location}`,
+      MATCH_VENUE_ADDRESS,
+      MATCH_MAPS_URL,
       `📅 ${dateStr}`,
       `🕖 ${timeStr}`,
       captains,
+      '',
+      bannerMessage,
       '',
       '_Futebol é amizade!_',
       `Baba Amigos do TJBA · Desde 1991`,
@@ -79,6 +91,7 @@ export class ShareService {
       blueTeamColor: match.blueTeamColor,
       yellowTeamColor: match.yellowTeamColor,
       slogan: 'Futebol é amizade!',
+      bannerMessage,
       whatsappText,
       appLink,
     };

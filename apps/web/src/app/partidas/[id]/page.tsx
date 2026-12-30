@@ -1,6 +1,10 @@
 "use client";
 
-import { matchStatusLabel } from "@baba-tjba/shared";
+import {
+  matchStatusLabel,
+  PlayerPosition,
+  POSITION_LABELS_PT,
+} from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import Link from "next/link";
@@ -8,11 +12,12 @@ import { useParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
-import { BaviMatchup, isBaviMatchup } from "@/components/bavi/bavi-teams";
+import { BaviMatchup, ClubCrest, isBaviMatchup } from "@/components/bavi/bavi-teams";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingScreen } from "@/components/loading-screen";
 import { Badge } from "@/components/ui/badge";
 import { MatchStepper } from "@/components/match-stepper";
+import { buildMatchSteps } from "@/lib/match-steps";
 import { PageHeader } from "@/components/page-header";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -50,6 +55,14 @@ import {
   feeStatusClass,
 } from "@/lib/finance-labels";
 import { centsToInput, formatBRL, inputToCents } from "@/lib/money";
+
+function arrivalTime(iso: string) {
+  return new Date(iso).toLocaleTimeString("pt-BR", {
+    timeZone: "America/Bahia",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export default function PartidaDetailPage() {
   const params = useParams<{ id: string }>();
@@ -122,7 +135,12 @@ export default function PartidaDetailPage() {
   const memberItems = useMemo(
     () =>
       (usersQuery.data ?? [])
-        .filter((u) => !presentUserIds.has(u.id))
+        .filter(
+          (u) =>
+            u.active &&
+            (u.accountStatus ?? "ACTIVE") === "ACTIVE" &&
+            !presentUserIds.has(u.id),
+        )
         .map((u) => ({
           value: u.id,
           label: `${u.name} (${u.role})`,
@@ -133,7 +151,12 @@ export default function PartidaDetailPage() {
   const broughtByItems = useMemo(
     () =>
       (usersQuery.data ?? [])
-        .filter((u) => ["ASSOCIADO", "DIRETORIA"].includes(u.role))
+        .filter(
+          (u) =>
+            u.active &&
+            (u.accountStatus ?? "ACTIVE") === "ACTIVE" &&
+            ["ASSOCIADO", "DIRETORIA"].includes(u.role),
+        )
         .map((u) => ({
           value: u.id,
           label: u.name,
@@ -232,36 +255,8 @@ export default function PartidaDetailPage() {
   const match = matchQuery.data;
   const attendance = attendanceQuery.data ?? [];
   const base = `/partidas/${matchId}`;
-  const steps = [
-    {
-      id: "presenca",
-      label: "Presença",
-      href: base,
-      done: match?.status !== "DRAFT",
-      active: true,
-    },
-    {
-      id: "capitaes",
-      label: "Capitães",
-      href: `${base}/capitaes`,
-      done: Boolean(match?.coinTossDone) || match?.status === "PICKING",
-      active: false,
-    },
-    {
-      id: "bate",
-      label: "Bate",
-      href: `${base}/escalacao`,
-      done: match?.status === "LIVE" || match?.status === "FINISHED",
-      active: false,
-    },
-    {
-      id: "jogo",
-      label: "Jogo",
-      href: `${base}/jogo`,
-      done: match?.status === "FINISHED",
-      active: false,
-    },
-  ];
+  const listOpen = Boolean(match && match.status !== "DRAFT");
+  const steps = buildMatchSteps(matchId, match?.status, "presenca");
 
   return (
     <AppShell>
@@ -358,7 +353,7 @@ export default function PartidaDetailPage() {
           <Button
             type="button"
             size="sm"
-            className="min-h-10 font-extrabold"
+            className="min-h-10 cursor-pointer font-extrabold"
             onClick={() => openMutation.mutate()}
           >
             Abrir presença
@@ -369,7 +364,7 @@ export default function PartidaDetailPage() {
             href={`${base}/capitaes`}
             className={cn(
               buttonVariants({ size: "sm" }),
-              "min-h-10 bg-baba-yellow font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90",
+              "min-h-10 cursor-pointer bg-baba-yellow font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90",
             )}
           >
             Capitães e moeda
@@ -401,7 +396,7 @@ export default function PartidaDetailPage() {
             href={`${base}/banner`}
             className={cn(
               buttonVariants({ variant: "outline", size: "sm" }),
-              "min-h-10 border-baba-yellow bg-baba-yellow/20 font-extrabold text-baba-blue-deep",
+              "min-h-10 cursor-pointer border-baba-yellow bg-baba-yellow/20 font-extrabold text-baba-blue-deep",
             )}
           >
             Banner WhatsApp
@@ -409,7 +404,22 @@ export default function PartidaDetailPage() {
         )}
       </div>
 
-      {isDiretoria && (
+      {isDiretoria && !listOpen && match && (
+        <Card className="mt-6 border-2 border-baba-blue/20">
+          <CardHeader>
+            <CardTitle className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+              Lista ainda fechada
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm font-semibold text-muted-foreground">
+              A lista abre quando a diretoria liberar a presença.
+            </p>
+          </CardContent>
+        </Card>
+      )}
+
+      {isDiretoria && listOpen && (
         <Card className="mt-6 border-2 border-baba-blue/20">
           <CardHeader>
             <CardTitle className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
@@ -421,7 +431,7 @@ export default function PartidaDetailPage() {
               type="button"
               size="sm"
               variant="outline"
-              className="min-h-10 w-full border-baba-blue font-extrabold text-baba-blue sm:w-auto"
+              className="min-h-10 w-full cursor-pointer border-baba-blue font-extrabold text-baba-blue sm:w-auto"
               onClick={() => refreshMutation.mutate()}
             >
               Recalcular elegibilidade
@@ -449,7 +459,7 @@ export default function PartidaDetailPage() {
                 type="button"
                 disabled={!memberId || addMemberMutation.isPending}
                 onClick={() => addMemberMutation.mutate()}
-                className="min-h-10 font-extrabold"
+                className="min-h-10 cursor-pointer font-extrabold"
               >
                 Adicionar
               </Button>
@@ -486,7 +496,7 @@ export default function PartidaDetailPage() {
                   !guestName || !broughtById || addGuestMutation.isPending
                 }
                 onClick={() => addGuestMutation.mutate()}
-                className="min-h-10 bg-baba-yellow font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90"
+                className="min-h-10 cursor-pointer bg-baba-yellow font-extrabold text-baba-blue-deep hover:bg-baba-yellow/90"
               >
                 Convidado
               </Button>
@@ -500,8 +510,8 @@ export default function PartidaDetailPage() {
           Lista de presença ({attendance.length})
         </h2>
         <p className="mt-1 text-xs font-medium text-muted-foreground">
-          Ordem de chegada. Elegíveis têm preferência na escolha; convidados
-          depois.
+          Associados primeiro, depois convidados; em cada grupo, pela ordem de
+          chegada.
         </p>
         <ul className="mt-3 space-y-2">
           {attendance.map((row) => (
@@ -532,9 +542,48 @@ export default function PartidaDetailPage() {
                     </span>
                   </>
                 )}
-                <p className="ml-8 text-xs font-medium text-muted-foreground">
-                  {row.eligible ? "Elegível" : "Não elegível"} —{" "}
-                  {row.eligibilityReason}
+                <p className="ml-8 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium text-muted-foreground">
+                  {isDiretoria ? (
+                    <Link
+                      href={
+                        row.kind === "MEMBER" && row.userId
+                          ? `/financeiro/associados/${row.userId}`
+                          : "/financeiro"
+                      }
+                      aria-label={`${row.eligible ? "Elegível" : "Não elegível"}: abrir financeiro de ${
+                        row.kind === "GUEST" ? row.guestName : row.userName
+                      }`}
+                      className={`inline-flex min-h-11 cursor-pointer items-center rounded-md px-2 font-extrabold underline underline-offset-2 ${
+                        row.eligible
+                          ? "text-baba-blue"
+                          : "text-red-800"
+                      }`}
+                    >
+                      {row.eligible ? "Elegível" : "Não elegível"}
+                    </Link>
+                  ) : (
+                    <span
+                      className={`font-extrabold ${
+                        row.eligible ? "text-baba-blue" : "text-red-800"
+                      }`}
+                    >
+                      {row.eligible ? "Elegível" : "Não elegível"}
+                    </span>
+                  )}
+                  {isBavi && row.heartTeam && (
+                    <ClubCrest club={row.heartTeam} size={16} />
+                  )}
+                  {(row.positions ?? []).length > 0 && (
+                    <span>
+                      {(row.positions ?? [])
+                        .map(
+                          (p) =>
+                            POSITION_LABELS_PT[p as PlayerPosition] ?? p,
+                        )
+                        .join(" · ")}
+                    </span>
+                  )}
+                  <span>Chegada {arrivalTime(row.arrivedAt)}</span>
                 </p>
                 {row.kind === "GUEST" && (
                   <div className="ml-8 mt-2 flex flex-wrap items-center gap-2">
@@ -626,11 +675,11 @@ export default function PartidaDetailPage() {
                   </div>
                 )}
               </div>
-              {isDiretoria && (
+              {isDiretoria && listOpen && (
                 <button
                   type="button"
                   onClick={() => removeMutation.mutate(row.id)}
-                  className="text-xs font-bold text-red-700 underline"
+                  className="cursor-pointer text-xs font-bold text-red-700 underline"
                 >
                   Remover
                 </button>
@@ -641,7 +690,11 @@ export default function PartidaDetailPage() {
             <li className="mt-3">
               <EmptyState
                 title="Lista vazia"
-                description="Ninguém na presença ainda."
+                description={
+                  listOpen
+                    ? "Ninguém na presença ainda."
+                    : "A lista abre quando a diretoria liberar a presença."
+                }
               />
             </li>
           )}

@@ -28,6 +28,7 @@ import {
   apiFinanceGuestFees,
   apiFinanceMe,
   apiFinanceMembers,
+  apiFinanceMembersOutside,
   apiFinanceSettings,
   apiFinanceSummary,
   apiUpdateFinanceSettings,
@@ -35,9 +36,11 @@ import {
   type FinanceMemberRow,
 } from "@/lib/api";
 import {
+  ACCOUNT_STATUS_LABEL,
   FEE_STATUS_LABEL,
   GUEST_FEE_STATUS_LABEL,
   ROLE_LABEL,
+  accountStatusClass,
   feeStatusClass,
 } from "@/lib/finance-labels";
 import {
@@ -99,6 +102,17 @@ export default function FinanceiroPage() {
       }),
   });
 
+  const outsideQuery = useQuery({
+    queryKey: ["finance-members-outside", year, month, query],
+    enabled: ready && isDiretoria && Boolean(accessToken),
+    queryFn: () =>
+      apiFinanceMembersOutside(accessToken!, {
+        year,
+        month,
+        q: query.trim() || undefined,
+      }),
+  });
+
   const guestsQuery = useQuery({
     queryKey: ["finance-guest-fees", year, month],
     enabled: ready && isDiretoria && Boolean(accessToken),
@@ -108,6 +122,7 @@ export default function FinanceiroPage() {
   const invalidateFinance = () => {
     void queryClient.invalidateQueries({ queryKey: ["finance-summary"] });
     void queryClient.invalidateQueries({ queryKey: ["finance-members"] });
+    void queryClient.invalidateQueries({ queryKey: ["finance-members-outside"] });
     void queryClient.invalidateQueries({ queryKey: ["finance-guest-fees"] });
     void queryClient.invalidateQueries({ queryKey: ["finance-member"] });
     void queryClient.invalidateQueries({ queryKey: ["finance-me"] });
@@ -228,6 +243,7 @@ export default function FinanceiroPage() {
   const settings = settingsQuery.data;
   const summary = summaryQuery.data;
   const members = membersQuery.data ?? [];
+  const outsideMembers = outsideQuery.data ?? [];
   const guests = guestsQuery.data ?? [];
   const settingsEmpty =
     (settings?.memberFeeCents ?? 0) === 0 && (settings?.guestFeeCents ?? 0) === 0;
@@ -476,6 +492,123 @@ export default function FinanceiroPage() {
             <EmptyState
               title="Nenhum associado neste filtro"
               description="Ajuste a busca, o mês ou o status."
+            />
+          </div>
+        )}
+      </section>
+
+      <section className="mt-8">
+        <h2 className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
+          Fora da cobrança
+        </h2>
+        <p className="mt-1 text-xs font-medium text-muted-foreground">
+          Banidos, cancelados e matrículas congeladas deste mês ficam fora dos
+          totais de pendência.
+          {summary?.outsideBillingCount
+            ? ` ${summary.outsideBillingCount} pessoa(s).`
+            : ""}
+        </p>
+
+        <div className="mt-4 grid gap-3 md:grid-cols-2 lg:hidden">
+          {outsideMembers.map((member) => (
+            <Card
+              key={member.userId}
+              className="cursor-pointer border-2 border-baba-blue/10"
+              onClick={() =>
+                router.push(`/financeiro/associados/${member.userId}`)
+              }
+            >
+              <CardContent className="space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="font-extrabold text-baba-ink">{member.name}</p>
+                    <p className="text-xs font-semibold text-muted-foreground">
+                      {ROLE_LABEL[member.role] ?? member.role}
+                    </p>
+                  </div>
+                  <Badge
+                    className={accountStatusClass(
+                      member.accountStatus ?? "ACTIVE",
+                    )}
+                  >
+                    {ACCOUNT_STATUS_LABEL[member.accountStatus] ??
+                      member.accountStatus}
+                  </Badge>
+                </div>
+                <p className="text-sm font-medium">
+                  {member.accountStatusReason ?? "Sem justificativa"}
+                </p>
+                <p className="text-xs font-semibold text-muted-foreground">
+                  {member.accountStatusChangedAt
+                    ? new Date(member.accountStatusChangedAt).toLocaleString(
+                        "pt-BR",
+                      )
+                    : "Sem data"}
+                </p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        <div className="mt-4 hidden overflow-x-auto rounded-xl bg-card ring-1 ring-baba-blue/15 lg:block">
+          <table className="w-full text-left text-sm">
+            <thead className="bg-secondary text-xs font-extrabold uppercase tracking-wide text-baba-blue">
+              <tr>
+                <th className="px-4 py-3">Nome</th>
+                <th className="px-4 py-3">Papel</th>
+                <th className="px-4 py-3">Status</th>
+                <th className="px-4 py-3">Justificativa</th>
+                <th className="px-4 py-3">Data</th>
+              </tr>
+            </thead>
+            <tbody>
+              {outsideMembers.map((member) => (
+                <tr
+                  key={member.userId}
+                  className="border-t border-baba-blue/10 font-semibold"
+                >
+                  <td className="px-4 py-3">
+                    <Link
+                      href={`/financeiro/associados/${member.userId}`}
+                      className="font-extrabold text-baba-blue underline-offset-2 hover:underline"
+                    >
+                      {member.name}
+                    </Link>
+                  </td>
+                  <td className="px-4 py-3">
+                    {ROLE_LABEL[member.role] ?? member.role}
+                  </td>
+                  <td className="px-4 py-3">
+                    <Badge
+                      className={accountStatusClass(
+                        member.accountStatus ?? "ACTIVE",
+                      )}
+                    >
+                      {ACCOUNT_STATUS_LABEL[member.accountStatus] ??
+                        member.accountStatus}
+                    </Badge>
+                  </td>
+                  <td className="px-4 py-3">
+                    {member.accountStatusReason ?? "—"}
+                  </td>
+                  <td className="px-4 py-3">
+                    {member.accountStatusChangedAt
+                      ? new Date(member.accountStatusChangedAt).toLocaleString(
+                          "pt-BR",
+                        )
+                      : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {outsideMembers.length === 0 && !outsideQuery.isLoading && (
+          <div className="mt-4">
+            <EmptyState
+              title="Ninguém fora da cobrança neste mês"
+              description="Banidos, cancelados e matrículas congeladas aparecem aqui."
             />
           </div>
         )}

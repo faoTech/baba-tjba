@@ -5,6 +5,20 @@ export enum UserRole {
   GOLEIRO = 'GOLEIRO',
 }
 
+export enum AccountStatus {
+  ACTIVE = 'ACTIVE',
+  BANNED = 'BANNED',
+  CANCELLED = 'CANCELLED',
+  MEMBERSHIP_FROZEN = 'MEMBERSHIP_FROZEN',
+}
+
+export enum AccountActionType {
+  BAN = 'BAN',
+  CANCEL = 'CANCEL',
+  FREEZE_MEMBERSHIP = 'FREEZE_MEMBERSHIP',
+  REACTIVATE = 'REACTIVATE',
+}
+
 export enum HeartTeam {
   BAHIA = 'BAHIA',
   VITORIA = 'VITORIA',
@@ -48,6 +62,7 @@ export enum MatchEventType {
   ASSIST = 'ASSIST',
   YELLOW_CARD = 'YELLOW_CARD',
   RED_CARD = 'RED_CARD',
+  BLUE_CARD = 'BLUE_CARD',
 }
 
 export enum PlayerPosition {

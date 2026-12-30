@@ -202,7 +202,11 @@ export class RankingsService {
       this.eventsRepo.find({
         where: {
           matchId: In(matchIds),
-          type: In([MatchEventType.YELLOW_CARD, MatchEventType.RED_CARD]),
+          type: In([
+            MatchEventType.YELLOW_CARD,
+            MatchEventType.RED_CARD,
+            MatchEventType.BLUE_CARD,
+          ]),
         },
         select: { id: true, attendanceId: true },
       }),

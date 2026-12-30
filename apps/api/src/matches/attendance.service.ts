@@ -1,4 +1,9 @@
-import { GuestFeeStatus, UserRole } from '@baba-tjba/shared';
+import {
+  GuestFeeStatus,
+  MatchStatus,
+  PlayerPosition,
+  UserRole,
+} from '@baba-tjba/shared';
 import {
   BadRequestException,
   ConflictException,
@@ -8,7 +13,9 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { FinanceService } from '../finance/finance.service';
+import { PlayerProfilesService } from '../users/player-profiles.service';
 import { UsersService } from '../users/users.service';
+import { heartTeamsByUserIds } from './bavi-rules';
 import { AddGuestAttendanceDto } from './dto/add-guest-attendance.dto';
 import { Attendance } from './entities/attendance.entity';
 import { Guest } from './entities/guest.entity';
@@ -25,6 +32,8 @@ export type PublicAttendance = {
   userId: string | null;
   userName: string | null;
   userRole: UserRole | null;
+  positions?: PlayerPosition[];
+  heartTeam?: string | null;
   guestId: string | null;
   guestName: string | null;
   broughtByUserId: string | null;
@@ -44,6 +53,7 @@ export class AttendanceService {
     private readonly matchesService: MatchesService,
     private readonly usersService: UsersService,
     private readonly financeService: FinanceService,
+    private readonly profilesService: PlayerProfilesService,
   ) {}
 
   private toPublic(
@@ -70,7 +80,9 @@ export class AttendanceService {
       guestName: row.guest?.name ?? null,
       broughtByUserId: row.guest?.broughtByUserId ?? null,
       broughtByName: row.guest?.broughtBy?.name ?? null,
-      guestFeeStatus: isGuest ? (guestFee?.status ?? GuestFeeStatus.PENDING) : null,
+      guestFeeStatus: isGuest
+        ? (guestFee?.status ?? GuestFeeStatus.PENDING)
+        : null,
       guestFeeAmountCents: isGuest ? (guestFee?.amountCents ?? null) : null,
       guestFeePaidAt: isGuest ? (guestFee?.paidAt ?? null) : null,
     };
@@ -87,7 +99,28 @@ export class AttendanceService {
     const fees = await this.financeService.getGuestFeesByAttendanceIds(
       rows.filter((row) => row.guestId).map((row) => row.id),
     );
-    return rows.map((row) => this.toPublic(row, fees.get(row.id) ?? null));
+    const userIds = rows.map((row) => row.userId);
+    const [heartTeams, positions] = await Promise.all([
+      heartTeamsByUserIds(this.attendanceRepo.manager, userIds),
+      this.profilesService.positionsByUserIds(
+        userIds.filter((id): id is string => Boolean(id)),
+      ),
+    ]);
+    // Associados antes dos convidados; em cada grupo, por horário de chegada.
+    const at = (row: Attendance) => new Date(row.arrivedAt).getTime();
+    return rows
+      .sort(
+        (a, b) =>
+          Number(Boolean(a.guestId)) - Number(Boolean(b.guestId)) ||
+          at(a) - at(b) ||
+          a.arrivalOrder - b.arrivalOrder,
+      )
+      .map((row, index) => ({
+        ...this.toPublic(row, fees.get(row.id) ?? null),
+        arrivalOrder: index + 1,
+        heartTeam: row.userId ? (heartTeams.get(row.userId) ?? null) : null,
+        positions: row.userId ? (positions.get(row.userId) ?? []) : [],
+      }));
   }
 
   /** Ordered pick queue: eligible members first by arrival, then guests. */
@@ -113,12 +146,22 @@ export class AttendanceService {
     return Number(result?.max ?? 0) + 1;
   }
 
-  async addMember(
-    matchId: string,
-    userId: string,
-  ): Promise<PublicAttendance> {
-    await this.matchesService.findById(matchId);
+  private async assertListOpen(matchId: string): Promise<void> {
+    const match = await this.matchesService.findById(matchId);
+    if (match.status === MatchStatus.DRAFT) {
+      throw new BadRequestException('A lista de presença ainda não foi aberta');
+    }
+    if (match.status === MatchStatus.CANCELLED) {
+      throw new BadRequestException('Partida cancelada');
+    }
+  }
+
+  async addMember(matchId: string, userId: string): Promise<PublicAttendance> {
+    await this.assertListOpen(matchId);
     const user = await this.usersService.findById(userId);
+    if (!this.usersService.isAccountActive(user)) {
+      throw new BadRequestException(this.usersService.accessMessage(user));
+    }
 
     const existing = await this.attendanceRepo.findOne({
       where: { matchId, userId },
@@ -151,8 +194,11 @@ export class AttendanceService {
     matchId: string,
     dto: AddGuestAttendanceDto,
   ): Promise<PublicAttendance> {
-    await this.matchesService.findById(matchId);
+    await this.assertListOpen(matchId);
     const broughtBy = await this.usersService.findById(dto.broughtByUserId);
+    if (!this.usersService.isAccountActive(broughtBy)) {
+      throw new BadRequestException(this.usersService.accessMessage(broughtBy));
+    }
 
     if (
       broughtBy.role !== UserRole.ASSOCIADO &&
@@ -181,7 +227,8 @@ export class AttendanceService {
       eligibilityReason: 'Convidado (após associados na escolha)',
     });
     const saved = await this.attendanceRepo.save(row);
-    const guestFee = await this.financeService.ensureGuestFeeForAttendance(saved);
+    const guestFee =
+      await this.financeService.ensureGuestFeeForAttendance(saved);
     const full = await this.attendanceRepo.findOne({
       where: { id: saved.id },
       relations: { user: true, guest: { broughtBy: true } },
@@ -190,6 +237,7 @@ export class AttendanceService {
   }
 
   async remove(matchId: string, attendanceId: string): Promise<void> {
+    await this.assertListOpen(matchId);
     const row = await this.attendanceRepo.findOne({
       where: { id: attendanceId, matchId },
     });
@@ -198,7 +246,7 @@ export class AttendanceService {
   }
 
   async refreshEligibility(matchId: string): Promise<PublicAttendance[]> {
-    await this.matchesService.findById(matchId);
+    await this.assertListOpen(matchId);
     const rows = await this.attendanceRepo.find({
       where: { matchId },
       relations: { user: true, guest: { broughtBy: true } },
@@ -206,7 +254,9 @@ export class AttendanceService {
 
     for (const row of rows) {
       if (row.userId) {
-        const eligibility = await this.financeService.getEligibility(row.userId);
+        const eligibility = await this.financeService.getEligibility(
+          row.userId,
+        );
         row.eligible = eligibility.eligible;
         row.eligibilityReason = eligibility.reason;
         await this.attendanceRepo.save(row);

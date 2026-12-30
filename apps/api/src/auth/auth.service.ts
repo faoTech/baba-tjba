@@ -33,7 +33,7 @@ export class AuthService {
 
   async login(dto: LoginDto): Promise<AuthTokens & { user: PublicUser }> {
     const user = await this.usersService.findByPhone(dto.phone);
-    if (!user || !user.active) {
+    if (!user) {
       throw new UnauthorizedException('Telefone ou PIN inválidos');
     }
 
@@ -43,6 +43,10 @@ export class AuthService {
     );
     if (!valid) {
       throw new UnauthorizedException('Telefone ou PIN inválidos');
+    }
+
+    if (!this.usersService.isAccountActive(user)) {
+      throw new UnauthorizedException(this.usersService.accessMessage(user));
     }
 
     const tokens = await this.issueTokens(user.id, user.phone, user.role);
@@ -71,8 +75,8 @@ export class AuthService {
       );
 
       const user = await this.usersService.findById(payload.sub);
-      if (!user.active) {
-        throw new UnauthorizedException('Usuário inativo');
+      if (!this.usersService.isAccountActive(user)) {
+        throw new UnauthorizedException(this.usersService.accessMessage(user));
       }
 
       return this.issueTokens(user.id, user.phone, user.role);

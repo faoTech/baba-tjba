@@ -1,4 +1,5 @@
 import {
+  AccountStatus,
   FeeStatus,
   GuestFeeStatus,
   UserRole,
@@ -31,6 +32,7 @@ export type PublicFee = {
   amountCents: number | null;
   paidAt: Date | null;
   notes: string | null;
+  billingPaused?: boolean;
 };
 
 export type EligibilityResult = {
@@ -78,6 +80,10 @@ export type FinanceMemberRow = {
   notes: string | null;
   eligible: boolean;
   eligibilityReason: string;
+  accountStatus: AccountStatus;
+  accountStatusReason: string | null;
+  accountStatusChangedAt: Date | null;
+  outsideBilling: boolean;
 };
 
 export type FinanceSummary = {
@@ -95,6 +101,7 @@ export type FinanceSummary = {
   guestsExempt: number;
   guestsReceivedCents: number;
   totalReceivedCents: number;
+  outsideBillingCount: number;
 };
 
 export type FinanceMemberDetail = {
@@ -103,6 +110,9 @@ export type FinanceMemberDetail = {
   role: UserRole;
   phone: string;
   active: boolean;
+  accountStatus: AccountStatus;
+  accountStatusReason: string | null;
+  accountStatusChangedAt: Date | null;
   eligibility: EligibilityResult;
   year: number;
   months: PublicFee[];
@@ -144,6 +154,7 @@ export class FinanceService {
       amountCents: fee.amountCents,
       paidAt: fee.paidAt,
       notes: fee.notes,
+      billingPaused: false,
     };
   }
 
@@ -256,6 +267,19 @@ export class FinanceService {
       },
     });
 
+    const billing = (
+      await this.usersService.accountStatesAt([user.id], dto.year, dto.month)
+    ).get(user.id);
+    if (billing?.outsideBilling) {
+      if (
+        !fee ||
+        fee.status !== FeeStatus.PAID ||
+        dto.status !== FeeStatus.PAID
+      ) {
+        throw new BadRequestException('Este mês está fora da cobrança');
+      }
+    }
+
     const amountCents = this.resolveMemberAmount(
       dto.status,
       dto.amountCents,
@@ -336,12 +360,36 @@ export class FinanceService {
     q?: string;
     status?: FeeStatus;
   }): Promise<FinanceMemberRow[]> {
+    return this.listMemberRows(params, false);
+  }
+
+  async listOutsideBilling(params: {
+    year: number;
+    month: number;
+    q?: string;
+  }): Promise<FinanceMemberRow[]> {
+    return this.listMemberRows(params, true);
+  }
+
+  private async listMemberRows(
+    params: {
+      year: number;
+      month: number;
+      q?: string;
+      status?: FeeStatus;
+    },
+    outsideBilling: boolean,
+  ): Promise<FinanceMemberRow[]> {
     const settings = await this.ensureSettings();
     const users = await this.usersRepo.find({
       where: [{ role: UserRole.ASSOCIADO }, { role: UserRole.SOCIO_TORCEDOR }],
       order: { name: 'ASC' },
     });
-    const activeUsers = users.filter((user) => user.active);
+    const states = await this.usersService.accountStatesAt(
+      users.map((user) => user.id),
+      params.year,
+      params.month,
+    );
     const fees = await this.feesRepo.find({
       where: { year: params.year, month: params.month },
     });
@@ -349,12 +397,22 @@ export class FinanceService {
     const query = params.q?.trim().toLowerCase();
 
     const rows: FinanceMemberRow[] = [];
-    for (const user of activeUsers) {
+    for (const user of users) {
+      const state = states.get(user.id);
+      const paused = Boolean(state?.outsideBilling);
+      if (paused !== outsideBilling) continue;
       if (query && !user.name.toLowerCase().includes(query)) continue;
       const fee = feeByUser.get(user.id);
       const status = fee?.status ?? FeeStatus.PENDING;
-      if (params.status && status !== params.status) continue;
-      const eligibility = this.eligibilityFromFee(user, fee, params.year, params.month);
+      if (!outsideBilling && params.status && status !== params.status) {
+        continue;
+      }
+      const eligibility = this.eligibilityFromFee(
+        user,
+        fee,
+        params.year,
+        params.month,
+      );
       rows.push({
         userId: user.id,
         name: user.name,
@@ -370,9 +428,19 @@ export class FinanceService {
             ? settings.memberFeeCents
             : null,
         paidAt: fee?.paidAt ?? null,
-        notes: fee?.notes ?? (fee ? null : 'Competência sem registro'),
+        notes:
+          fee?.notes ??
+          (paused
+            ? 'Fora da cobrança'
+            : fee
+              ? null
+              : 'Competência sem registro'),
         eligible: eligibility.eligible,
         eligibilityReason: eligibility.reason,
+        accountStatus: state?.accountStatus ?? AccountStatus.ACTIVE,
+        accountStatusReason: state?.accountStatusReason ?? null,
+        accountStatusChangedAt: state?.accountStatusChangedAt ?? null,
+        outsideBilling: paused,
       });
     }
     return rows;
@@ -398,8 +466,15 @@ export class FinanceService {
     const months: PublicFee[] = [];
     for (let month = 1; month <= 12; month += 1) {
       const fee = byMonth.get(month);
+      const state = (
+        await this.usersService.accountStatesAt([user.id], y, month)
+      ).get(user.id);
+      const paused = Boolean(state?.outsideBilling);
       if (fee) {
-        months.push(this.toPublic(fee, user.name));
+        months.push({
+          ...this.toPublic(fee, user.name),
+          billingPaused: paused,
+        });
       } else {
         months.push({
           id: `missing-${user.id}-${y}-${month}`,
@@ -409,9 +484,12 @@ export class FinanceService {
           month,
           status: FeeStatus.PENDING,
           amountCents:
-            settings.memberFeeCents > 0 ? settings.memberFeeCents : null,
+            paused || settings.memberFeeCents <= 0
+              ? null
+              : settings.memberFeeCents,
           paidAt: null,
-          notes: 'Competência sem registro',
+          notes: paused ? 'Fora da cobrança' : 'Competência sem registro',
+          billingPaused: paused,
         });
       }
     }
@@ -422,6 +500,9 @@ export class FinanceService {
       role: user.role,
       phone: user.phone,
       active: user.active,
+      accountStatus: user.accountStatus ?? AccountStatus.ACTIVE,
+      accountStatusReason: user.accountStatusReason ?? null,
+      accountStatusChangedAt: user.accountStatusChangedAt ?? null,
       eligibility: await this.getEligibility(user.id),
       year: y,
       months,
@@ -430,10 +511,12 @@ export class FinanceService {
 
   async getSummary(year: number, month: number): Promise<FinanceSummary> {
     const members = await this.listMembers({ year, month });
+    const outside = await this.listOutsideBilling({ year, month });
     const guests = await this.listGuestFees(year, month);
 
     const membersPaid = members.filter((row) => row.status === FeeStatus.PAID);
-    const membersReceivedCents = membersPaid.reduce(
+    const outsidePaid = outside.filter((row) => row.status === FeeStatus.PAID);
+    const membersReceivedCents = [...membersPaid, ...outsidePaid].reduce(
       (sum, row) => sum + (row.amountCents ?? 0),
       0,
     );
@@ -463,6 +546,7 @@ export class FinanceService {
         .length,
       guestsReceivedCents,
       totalReceivedCents: membersReceivedCents + guestsReceivedCents,
+      outsideBillingCount: outside.length,
     };
   }
 
@@ -598,6 +682,18 @@ export class FinanceService {
     const y = year ?? competence.year;
     const m = month ?? competence.month;
 
+    if (!this.usersService.isAccountActive(user)) {
+      return {
+        userId,
+        eligible: false,
+        reason: this.usersService.accessMessage(user),
+        year: y,
+        month: m,
+        status: null,
+        exempt: this.isFeeExempt(user.role),
+      };
+    }
+
     if (this.isFeeExempt(user.role)) {
       return {
         userId,
@@ -622,18 +718,6 @@ export class FinanceService {
       };
     }
 
-    if (!user.active) {
-      return {
-        userId,
-        eligible: false,
-        reason: 'Usuário inativo',
-        year: y,
-        month: m,
-        status: null,
-        exempt: false,
-      };
-    }
-
     const fee = await this.feesRepo.findOne({
       where: { userId, year: y, month: m },
     });
@@ -647,6 +731,18 @@ export class FinanceService {
     year: number,
     month: number,
   ): EligibilityResult {
+    if (!this.usersService.isAccountActive(user)) {
+      return {
+        userId: user.id,
+        eligible: false,
+        reason: this.usersService.accessMessage(user),
+        year,
+        month,
+        status: fee?.status ?? null,
+        exempt: false,
+      };
+    }
+
     if (!fee) {
       return {
         userId: user.id,

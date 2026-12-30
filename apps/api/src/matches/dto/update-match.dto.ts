@@ -71,4 +71,10 @@ export class UpdateMatchDto {
   @IsOptional()
   @IsString()
   notes?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  bannerMessage?: string | null;
 }

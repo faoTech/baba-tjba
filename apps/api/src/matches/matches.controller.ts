@@ -48,8 +48,7 @@ export class MatchesController {
   @ApiOkResponse({ description: 'Dados para banner/WhatsApp' })
   sharePayload(@Param('id', ParseUUIDPipe) id: string) {
     const appBase =
-      process.env.CORS_ORIGIN?.split(',')[0]?.trim() ||
-      'http://localhost:3000';
+      process.env.CORS_ORIGIN?.split(',')[0]?.trim() || 'http://localhost:3000';
     return this.shareService.getPayload(id, appBase);
   }
 
@@ -82,9 +81,7 @@ export class MatchesController {
   @Post(':id/open-attendance')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Abre lista de presença' })
-  openAttendance(
-    @Param('id', ParseUUIDPipe) id: string,
-  ): Promise<PublicMatch> {
+  openAttendance(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
     return this.matchesService.setStatus(id, MatchStatus.ATTENDANCE);
   }
 
@@ -101,7 +98,8 @@ export class MatchesController {
   @Post(':id/go-live')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Confirma escalação e inicia jogo (LIVE)' })
-  goLive(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
+  async goLive(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
+    await this.lineupService.assertStartersReady(id);
     return this.matchesService.setStatus(id, MatchStatus.LIVE);
   }
 }

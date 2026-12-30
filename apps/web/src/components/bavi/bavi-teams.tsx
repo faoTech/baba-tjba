@@ -33,7 +33,7 @@ export const BAVI_CLUBS: Record<
     crest: "/escudos/vitoria.svg",
     background:
       "linear-gradient(rgba(0,0,0,.25), rgba(0,0,0,.25)), repeating-linear-gradient(180deg, #c8101a 0 28px, #151515 28px 56px)",
-    stripe: "repeating-linear-gradient(90deg, #e30613 0 16px, #111111 16px 32px)",
+    stripe: "repeating-linear-gradient(90deg, #111111 0 16px, #e30613 16px 32px)",
     chip: "border-b-2 border-black bg-[#d10a17] text-white",
     border: "border-[#d10a17]",
     text: "text-[#c00a16]",
@@ -44,8 +44,14 @@ export function baviClub(team?: string | null) {
   return team === "BAHIA" || team === "VITORIA" ? BAVI_CLUBS[team] : null;
 }
 
+const TEAM_LABELS: Record<string, string> = {
+  BLUE: "Azul",
+  YELLOW: "Amarelo",
+};
+
 export function teamName(team: string | null | undefined, fallback = team ?? "") {
-  return baviClub(team)?.name ?? fallback;
+  if (!team) return fallback;
+  return baviClub(team)?.name ?? TEAM_LABELS[team] ?? fallback;
 }
 
 export function isBaviMatchup(left?: string | null, right?: string | null) {
@@ -98,7 +104,6 @@ function MatchupSide({ side, compact, right }: { side: Side; compact: boolean; r
       </p>
       {!compact && <p className="text-[11px] font-bold text-white/85">{info.nickname}</p>}
       {side.detail && <div className="max-w-full text-xs font-bold">{side.detail}</div>}
-      <div className="absolute inset-x-0 bottom-0 h-1.5" style={{ background: info.stripe }} />
     </div>
   );
 }

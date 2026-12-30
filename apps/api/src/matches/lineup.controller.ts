@@ -15,7 +15,7 @@ import {
   ApiProperty,
   ApiTags,
 } from '@nestjs/swagger';
-import { IsEnum, IsString, IsUUID } from 'class-validator';
+import { IsEnum, IsOptional, IsString, IsUUID } from 'class-validator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -33,9 +33,34 @@ class PickPlayerDto {
   @IsEnum(TeamColor)
   team!: TeamColor;
 
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  slot?: string | null;
+}
+
+class MoveCaptainDto {
+  @ApiProperty({ enum: TeamColor })
+  @IsEnum(TeamColor)
+  team!: TeamColor;
+
   @ApiProperty()
   @IsString()
   slot!: string;
+}
+
+class MoveSlotDto {
+  @ApiProperty({ enum: TeamColor })
+  @IsEnum(TeamColor)
+  team!: TeamColor;
+
+  @ApiProperty()
+  @IsString()
+  fromSlot!: string;
+
+  @ApiProperty()
+  @IsString()
+  toSlot!: string;
 }
 
 class TeamTacticDto {
@@ -107,6 +132,32 @@ export class LineupController {
       dto.team,
       user,
       dto.slot,
+    );
+  }
+
+  @Post('move-captain')
+  @ApiOkResponse({ description: 'Move o capitão para outra vaga livre' })
+  moveCaptain(
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @CurrentUser() user: User,
+    @Body() dto: MoveCaptainDto,
+  ): Promise<LineupState> {
+    return this.lineupService.moveCaptain(matchId, dto.team, dto.slot, user);
+  }
+
+  @Post('move-slot')
+  @ApiOkResponse({ description: 'Move ou troca um jogador de posição' })
+  moveSlot(
+    @Param('matchId', ParseUUIDPipe) matchId: string,
+    @CurrentUser() user: User,
+    @Body() dto: MoveSlotDto,
+  ): Promise<LineupState> {
+    return this.lineupService.moveSlot(
+      matchId,
+      dto.team,
+      dto.fromSlot,
+      dto.toSlot,
+      user,
     );
   }
 

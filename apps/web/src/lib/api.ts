@@ -4,18 +4,43 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
 
 export type InviteStatus = "pendente" | "primeiro acesso" | "ativo";
 
+export type AccountStatus =
+  | "ACTIVE"
+  | "BANNED"
+  | "CANCELLED"
+  | "MEMBERSHIP_FROZEN";
+
+export type AccountActionType =
+  | "BAN"
+  | "CANCEL"
+  | "FREEZE_MEMBERSHIP"
+  | "REACTIVATE";
+
 export type PublicUser = {
   id: string;
   name: string;
   phone: string;
   role: string;
   active: boolean;
+  accountStatus: AccountStatus;
+  accountStatusReason: string | null;
+  accountStatusChangedAt: string | null;
   mustChangePassword: boolean;
   onboardingCompleted: boolean;
   inviteStatus: InviteStatus;
   inviteExpiresAt: string | null;
   createdAt: string;
   updatedAt: string;
+};
+
+export type PublicAccountAction = {
+  id: string;
+  userId: string;
+  action: AccountActionType;
+  justification: string;
+  actorId: string | null;
+  actorName: string | null;
+  createdAt: string;
 };
 
 export type CreatedInvite = PublicUser & {
@@ -60,6 +85,7 @@ export type PublicFee = {
   amountCents: number | null;
   paidAt: string | null;
   notes: string | null;
+  billingPaused?: boolean;
 };
 
 export type FinanceSettings = {
@@ -82,6 +108,10 @@ export type FinanceMemberRow = {
   notes: string | null;
   eligible: boolean;
   eligibilityReason: string;
+  accountStatus: AccountStatus;
+  accountStatusReason: string | null;
+  accountStatusChangedAt: string | null;
+  outsideBilling: boolean;
 };
 
 export type FinanceSummary = {
@@ -99,6 +129,7 @@ export type FinanceSummary = {
   guestsExempt: number;
   guestsReceivedCents: number;
   totalReceivedCents: number;
+  outsideBillingCount: number;
 };
 
 export type FinanceMemberDetail = {
@@ -107,6 +138,9 @@ export type FinanceMemberDetail = {
   role: string;
   phone: string;
   active: boolean;
+  accountStatus: AccountStatus;
+  accountStatusReason: string | null;
+  accountStatusChangedAt: string | null;
   eligibility: EligibilityResult;
   year: number;
   months: PublicFee[];
@@ -322,6 +356,25 @@ export async function apiListUsers(token: string): Promise<PublicUser[]> {
   return request("/users", { token });
 }
 
+export async function apiListAccountActions(
+  token: string,
+  userId: string,
+): Promise<PublicAccountAction[]> {
+  return request(`/users/${userId}/account-actions`, { token });
+}
+
+export async function apiApplyAccountAction(
+  token: string,
+  userId: string,
+  body: { action: AccountActionType; justification: string },
+): Promise<PublicUser> {
+  return request(`/users/${userId}/account-actions`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
 export async function apiUserDirectory(
   token: string,
 ): Promise<
@@ -392,6 +445,22 @@ export async function apiFinanceMembers(
   return request(`/finance/members?${q.toString()}`, { token });
 }
 
+export async function apiFinanceMembersOutside(
+  token: string,
+  params: {
+    year: number;
+    month: number;
+    q?: string;
+  },
+): Promise<FinanceMemberRow[]> {
+  const q = new URLSearchParams({
+    year: String(params.year),
+    month: String(params.month),
+  });
+  if (params.q) q.set("q", params.q);
+  return request(`/finance/members-outside?${q.toString()}`, { token });
+}
+
 export async function apiFinanceMemberDetail(
   token: string,
   userId: string,
@@ -428,11 +497,14 @@ export type PublicMatch = {
   blueTeamColor: string;
   yellowTeamColor: string;
   notes: string | null;
+  bannerMessage?: string | null;
   firstPickTeam?: string | null;
   coinTossDone?: boolean;
 };
 
 export type PublicAttendance = {
+  heartTeam?: string | null;
+  positions?: string[];
   id: string;
   matchId: string;
   arrivalOrder: number;
@@ -499,6 +571,7 @@ export async function apiUpdateMatch(
     blueCaptainId?: string | null;
     yellowCaptainId?: string | null;
     title?: string;
+    bannerMessage?: string | null;
   },
 ): Promise<PublicMatch> {
   return request(`/matches/${matchId}`, {
@@ -600,11 +673,13 @@ export type PublicMatchPlayer = {
   pickOrder: number;
   displayName: string;
   kind: "MEMBER" | "GUEST";
+  userId?: string | null;
   fitLevel?: PositionFitLevel;
 };
 
 export type LineupAvailablePlayer = PublicAttendance & {
   positions: string[];
+  allowedTeam?: string;
 };
 
 export type LineupState = {
@@ -626,6 +701,11 @@ export type LineupState = {
   blueCaptainName: string | null;
   yellowCaptainName: string | null;
   currentTurn: string;
+  isBavi?: boolean;
+  blueCaptainMovable?: boolean;
+  yellowCaptainMovable?: boolean;
+  blueCaptainPositions?: string[];
+  yellowCaptainPositions?: string[];
   openSlots: { slotId: string; label: string }[];
   available: LineupAvailablePlayer[];
   blue: PublicMatchPlayer[];
@@ -992,6 +1072,7 @@ export type MatchSharePayload = {
   blueTeamColor: string;
   yellowTeamColor: string;
   slogan: string;
+  bannerMessage: string;
   whatsappText: string;
   appLink: string;
 };

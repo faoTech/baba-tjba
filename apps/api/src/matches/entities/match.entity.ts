@@ -1,4 +1,5 @@
 import {
+  DEFAULT_BANNER_MESSAGE,
   DEFAULT_TACTIC,
   MatchStatus,
   MatchType,
@@ -96,6 +97,13 @@ export class Match {
   notes!: string | null;
 
   @Column({
+    name: 'banner_message',
+    type: 'text',
+    default: DEFAULT_BANNER_MESSAGE,
+  })
+  bannerMessage!: string;
+
+  @Column({
     name: 'first_pick_team',
     type: 'enum',
     enum: TeamColor,
@@ -120,7 +128,11 @@ export class Match {
   @Column({ name: 'yellow_tactic', length: 16, default: DEFAULT_TACTIC })
   yellowTactic!: string;
 
-  @Column({ name: 'blue_tactic_confirmed_at', type: 'timestamptz', nullable: true })
+  @Column({
+    name: 'blue_tactic_confirmed_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
   blueTacticConfirmedAt!: Date | null;
 
   @Column({

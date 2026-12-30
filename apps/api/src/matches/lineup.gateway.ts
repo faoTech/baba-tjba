@@ -55,8 +55,10 @@ export class LineupGateway implements OnGatewayConnection {
         { secret: this.config.getOrThrow<string>('JWT_SECRET') },
       );
       const user = await this.usersService.findById(payload.sub);
-      if (!user.active) {
-        client.emit('error', { message: 'Usuário inativo' });
+      if (!this.usersService.isAccountActive(user)) {
+        client.emit('error', {
+          message: this.usersService.accessMessage(user),
+        });
         client.disconnect();
         return;
       }
@@ -130,6 +132,61 @@ export class LineupGateway implements OnGatewayConnection {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Falha ao escolher jogador';
+      this.logger.warn(message);
+      client.emit('error', { message });
+      return { event: 'error', data: { message } };
+    }
+  }
+
+  @SubscribeMessage('move_captain')
+  async moveCaptain(
+    @ConnectedSocket() client: AuthedSocket,
+    @MessageBody() body: { matchId: string; team: TeamColor; slot: string },
+  ) {
+    try {
+      const user = this.requireUser(client);
+      const state = await this.lineupService.moveCaptain(
+        body.matchId,
+        body.team,
+        body.slot,
+        user,
+      );
+      this.server.to(this.room(body.matchId)).emit('lineup_state', state);
+      return { event: 'lineup_state', data: state };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Falha ao mover o capitão';
+      this.logger.warn(message);
+      client.emit('error', { message });
+      return { event: 'error', data: { message } };
+    }
+  }
+
+  @SubscribeMessage('move_slot')
+  async moveSlot(
+    @ConnectedSocket() client: AuthedSocket,
+    @MessageBody()
+    body: {
+      matchId: string;
+      team: TeamColor;
+      fromSlot: string;
+      toSlot: string;
+    },
+  ) {
+    try {
+      const user = this.requireUser(client);
+      const state = await this.lineupService.moveSlot(
+        body.matchId,
+        body.team,
+        body.fromSlot,
+        body.toSlot,
+        user,
+      );
+      this.server.to(this.room(body.matchId)).emit('lineup_state', state);
+      return { event: 'lineup_state', data: state };
+    } catch (error) {
+      const message =
+        error instanceof Error ? error.message : 'Falha ao trocar a posição';
       this.logger.warn(message);
       client.emit('error', { message });
       return { event: 'error', data: { message } };

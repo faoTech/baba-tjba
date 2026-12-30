@@ -1,4 +1,6 @@
+import { assertBaviTeam } from './bavi-rules';
 import {
+  DEFAULT_BANNER_MESSAGE,
   DEFAULT_TACTIC,
   MatchStatus,
   MatchType,
@@ -36,6 +38,7 @@ export type PublicMatch = {
   blueTeamColor: TeamColor;
   yellowTeamColor: TeamColor;
   notes: string | null;
+  bannerMessage: string;
   firstPickTeam: TeamColor | null;
   coinTossDone: boolean;
   attendanceCount?: number;
@@ -70,6 +73,7 @@ export class MatchesService {
       blueTeamColor: match.blueTeamColor,
       yellowTeamColor: match.yellowTeamColor,
       notes: match.notes,
+      bannerMessage: match.bannerMessage || DEFAULT_BANNER_MESSAGE,
       firstPickTeam: match.firstPickTeam,
       coinTossDone: Boolean(match.firstPickTeam && match.coinTossAt),
       attendanceCount,
@@ -145,8 +149,10 @@ export class MatchesService {
           ? TeamColor.VITORIA
           : TeamColor.YELLOW),
       notes: dto.notes ?? null,
+      bannerMessage: dto.bannerMessage?.trim() || DEFAULT_BANNER_MESSAGE,
     });
 
+    await this.assertCaptains(match);
     const saved = await this.matchesRepo.save(match);
     return this.getPublic(saved.id);
   }
@@ -169,7 +175,11 @@ export class MatchesService {
     if (dto.location !== undefined) match.location = dto.location;
     if (dto.title !== undefined) match.title = dto.title;
     if (dto.notes !== undefined) match.notes = dto.notes;
-    if (dto.blueTeamColor !== undefined) match.blueTeamColor = dto.blueTeamColor;
+    if (dto.bannerMessage !== undefined) {
+      match.bannerMessage = dto.bannerMessage?.trim() || DEFAULT_BANNER_MESSAGE;
+    }
+    if (dto.blueTeamColor !== undefined)
+      match.blueTeamColor = dto.blueTeamColor;
     if (dto.yellowTeamColor !== undefined) {
       match.yellowTeamColor = dto.yellowTeamColor;
     }
@@ -199,8 +209,39 @@ export class MatchesService {
       );
     }
 
+    const sidesChanged =
+      dto.type !== undefined ||
+      dto.blueTeamColor !== undefined ||
+      dto.yellowTeamColor !== undefined;
+    await this.assertCaptains(
+      match,
+      sidesChanged || dto.blueCaptainId !== undefined,
+      sidesChanged || dto.yellowCaptainId !== undefined,
+    );
     await this.matchesRepo.save(match);
     return this.getPublic(id);
+  }
+
+  private async assertCaptains(match: Match, blue = true, yellow = true) {
+    const manager = this.matchesRepo.manager;
+    if (blue && match.blueCaptainId) {
+      await assertBaviTeam(
+        manager,
+        match,
+        match.blueTeamColor,
+        match.blueCaptainId,
+        'capitão',
+      );
+    }
+    if (yellow && match.yellowCaptainId) {
+      await assertBaviTeam(
+        manager,
+        match,
+        match.yellowTeamColor,
+        match.yellowCaptainId,
+        'capitão',
+      );
+    }
   }
 
   async setStatus(id: string, status: MatchStatus): Promise<PublicMatch> {

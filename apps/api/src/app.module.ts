@@ -29,6 +29,7 @@ import { NotificationsModule } from './notifications/notifications.module';
 import { SeedModule } from './seed/seed.module';
 import { TidesModule } from './tides/tides.module';
 import { PlayerProfile } from './users/entities/player-profile.entity';
+import { UserAccountAction } from './users/entities/user-account-action.entity';
 import { User } from './users/entities/user.entity';
 import { UsersModule } from './users/users.module';
 
@@ -46,6 +47,7 @@ import { UsersModule } from './users/users.module';
         entities: [
           User,
           PlayerProfile,
+          UserAccountAction,
           MembershipFee,
           FinanceSettings,
           GuestFee,
@@ -66,6 +68,8 @@ import { UsersModule } from './users/users.module';
         ],
         autoLoadEntities: true,
         synchronize: config.get<string>('TYPEORM_SYNC', 'false') === 'true',
+        // Horários independem do fuso da sessão do Postgres.
+        extra: { options: '-c timezone=UTC' },
       }),
     }),
     UsersModule,

@@ -7,6 +7,8 @@ import {
   PlayerPosition,
   POSITION_LABELS_PT,
   positionFitLevel,
+  slotToPlayerPositions,
+  slotsForTactic,
   TeamColor,
 } from "@baba-tjba/shared";
 import { ChevronLeft } from "lucide-react";
@@ -21,6 +23,8 @@ import { EmptyState } from "@/components/empty-state";
 import { FitBadge } from "@/components/fit-badge";
 import { LoadingScreen } from "@/components/loading-screen";
 import { MatchStepper } from "@/components/match-stepper";
+import { useMatchStepGuard } from "@/hooks/use-match-step-guard";
+import { buildMatchSteps } from "@/lib/match-steps";
 import { PitchBoard } from "@/components/pitch-board";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -47,6 +51,33 @@ import { createLineupSocket } from "@/lib/lineup-socket";
 
 const TACTIC_ITEMS = AVAILABLE_TACTICS.map((t) => ({ value: t as string, label: t }));
 
+const PHASE_LABELS: Record<LineupState["phase"], string> = {
+  TACTICS: "Escolha da tática",
+  DRAFT: "Escolha dos jogadores",
+  READY: "Times completos",
+};
+
+function bestCaptainSlot(tactic: string, positions: string[]) {
+  const rank = { ideal: 0, ok: 1, unknown: 2, mismatch: 3 } as const;
+  const fallback = captainSlotForTactic(tactic);
+  return (
+    [...slotsForTactic(tactic)]
+      .map((slot, index) => {
+        const preferred = slotToPlayerPositions(slot);
+        const primaryFirst =
+          positions[0] && preferred[0] === positions[0] ? 0 : 1;
+        return {
+          slot,
+          score:
+            rank[positionFitLevel(slot, positions as PlayerPosition[])] * 1000 +
+            primaryFirst * 100 +
+            (slot === fallback ? 0 : index + 1),
+        };
+      })
+      .sort((a, b) => a.score - b.score)[0]?.slot ?? fallback
+  );
+}
+
 export default function EscalacaoPage() {
   const params = useParams<{ id: string }>();
   const matchId = params.id;
@@ -57,6 +88,7 @@ export default function EscalacaoPage() {
 
   const isDiretoria = user?.role === "DIRETORIA";
   const base = `/partidas/${matchId}`;
+  const unlocked = useMatchStepGuard(matchId, state?.status, "bate");
 
   const isBlueCaptain = Boolean(user?.id && state?.blueCaptainId === user.id);
   const isYellowCaptain = Boolean(
@@ -118,7 +150,8 @@ export default function EscalacaoPage() {
   );
 
   const canDraftPick = useMemo(() => {
-    if (!state || state.phase !== "DRAFT") return false;
+    if (!state || (state.phase !== "DRAFT" && state.phase !== "READY")) return false;
+    if (state.phase === "READY" && state.status !== "PICKING") return false;
     if (isDiretoria) return true;
     if (state.currentTurn === state.blueTeamColor && isBlueCaptain) return true;
     if (state.currentTurn === state.yellowTeamColor && isYellowCaptain) {
@@ -136,19 +169,34 @@ export default function EscalacaoPage() {
       });
       applyState(next);
       toast.success("Tática confirmada");
-    } catch {
-      toast.error("Falha ao confirmar tática");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha ao confirmar tática");
     }
   }
 
   function pick(attendanceId: string) {
-    if (!socket || !state || !canDraftPick || !selectedSlot) return;
+    if (!socket || !state || !canDraftPick) return;
+    if (state.phase === "DRAFT" && !selectedSlot) return;
     socket.emit("pick_player", {
       matchId,
       attendanceId,
       team: state.currentTurn,
-      slot: selectedSlot,
+      slot: state.phase === "READY" ? null : selectedSlot,
     });
+  }
+
+  function moveSlot(team: string, fromSlot: string, toSlot: string) {
+    if (!socket) return;
+    socket.emit("move_slot", { matchId, team, fromSlot, toSlot });
+  }
+
+  function canRearrange(teamColor: string) {
+    if (!state || state.status !== "PICKING") return false;
+    if (state.phase !== "DRAFT" && state.phase !== "READY") return false;
+    if (isDiretoria) return true;
+    if (teamColor === state.blueTeamColor && isBlueCaptain) return true;
+    if (teamColor === state.yellowTeamColor && isYellowCaptain) return true;
+    return false;
   }
 
   function unpick(attendanceId: string) {
@@ -172,33 +220,13 @@ export default function EscalacaoPage() {
     return <LoadingScreen variant="plain" />;
   }
 
-  const steps = [
-    { id: "p", label: "Presença", href: base, done: true, active: false },
-    {
-      id: "c",
-      label: "Capitães",
-      href: `${base}/capitaes`,
-      done: true,
-      active: false,
-    },
-    {
-      id: "b",
-      label: "Bate",
-      href: `${base}/escalacao`,
-      done: state?.status === "LIVE",
-      active: true,
-    },
-    {
-      id: "j",
-      label: "Jogo",
-      href: `${base}/jogo`,
-      done: false,
-      active: false,
-    },
-  ];
+  const steps = buildMatchSteps(matchId, state?.status, "bate");
+  if (!state || !unlocked) {
+    return <LoadingScreen variant="plain" />;
+  }
 
   const turnLabel = state
-    ? `Vez do ${teamName(state.currentTurn, `time ${state.currentTurn}`)}${
+    ? `Vez do ${teamName(state.currentTurn)}${
         state.currentTurn === state.blueTeamColor
           ? state.blueCaptainName
             ? ` (${state.blueCaptainName})`
@@ -231,11 +259,18 @@ export default function EscalacaoPage() {
       ? "yellow"
       : "blue";
 
+  const draftClub = state?.isBavi ? baviClub(draftTeamColor) : null;
+  const availablePlayers = (state?.available ?? []).filter(
+    (row) => !state?.isBavi || row.allowedTeam === draftTeamColor,
+  );
+
   const draftOpenSlots =
     state?.phase === "DRAFT" && canDraftPick ? state.openSlots : [];
 
   const unpickCandidates =
-    state?.phase === "DRAFT" && canDraftPick
+    (state?.phase === "DRAFT" ||
+      (state?.phase === "READY" && state.status === "PICKING")) &&
+    canDraftPick
       ? (isCaptainOnly
           ? isBlueCaptain
             ? state.blue
@@ -243,11 +278,11 @@ export default function EscalacaoPage() {
           : [...state.blue, ...state.yellow]
         ).filter((p) => {
           if (isDiretoria) return true;
-          const tactic =
+          const captainId =
             p.team === state.blueTeamColor
-              ? state.blueTactic
-              : state.yellowTactic;
-          return p.slot !== captainSlotForTactic(tactic);
+              ? state.blueCaptainId
+              : state.yellowCaptainId;
+          return !p.userId || p.userId !== captainId;
         })
       : [];
 
@@ -291,8 +326,16 @@ export default function EscalacaoPage() {
 
       {(!state || state.phase !== "TACTICS" || state.status === "PICKING") && (
       <p className="text-sm font-semibold text-muted-foreground">
-        Fase: <strong>{state?.phase ?? "…"}</strong>
-        {state?.phase === "DRAFT" && (
+        Fase:{" "}
+        <strong>
+          {state
+            ? state.phase === "READY" && state.status === "PICKING"
+              ? "Escolha dos reservas"
+              : PHASE_LABELS[state.phase]
+            : "…"}
+        </strong>
+        {(state?.phase === "DRAFT" ||
+          (state?.phase === "READY" && state.status === "PICKING")) && (
           <>
             {" "}
             ·{" "}
@@ -311,7 +354,8 @@ export default function EscalacaoPage() {
         >
           {(!isCaptainOnly || isBlueCaptain) && (
             <TacticCard
-              title={`Time ${state.blueTeamColor}`}
+              title={`Time ${teamName(state.blueTeamColor)}`}
+              teamColor={state.blueTeamColor}
               confirmed={state.blueTacticConfirmed}
               canEdit={canConfirmTactic(state.blueTeamColor)}
               onConfirm={(tactic) =>
@@ -319,12 +363,14 @@ export default function EscalacaoPage() {
               }
               initialTactic={state.blueTactic || DEFAULT_TACTIC}
               captainName={state.blueCaptainName}
+              captainPositions={state.blueCaptainPositions ?? []}
               accent="blue"
             />
           )}
           {(!isCaptainOnly || isYellowCaptain) && (
             <TacticCard
-              title={`Time ${state.yellowTeamColor}`}
+              title={`Time ${teamName(state.yellowTeamColor)}`}
+              teamColor={state.yellowTeamColor}
               confirmed={state.yellowTacticConfirmed}
               canEdit={canConfirmTactic(state.yellowTeamColor)}
               onConfirm={(tactic) =>
@@ -332,6 +378,7 @@ export default function EscalacaoPage() {
               }
               initialTactic={state.yellowTactic || DEFAULT_TACTIC}
               captainName={state.yellowCaptainName}
+              captainPositions={state.yellowCaptainPositions ?? []}
               accent="yellow"
             />
           )}
@@ -352,6 +399,10 @@ export default function EscalacaoPage() {
               myTeamColor === state.blueTeamColor ? state.blue : state.yellow
             }
             accent={draftAccent}
+            rearrange={canRearrange(myTeamColor)}
+            onMoveSlot={(fromSlot, toSlot) =>
+              moveSlot(myTeamColor, fromSlot, toSlot)
+            }
           />
         </div>
       )}
@@ -359,24 +410,35 @@ export default function EscalacaoPage() {
       {state && state.phase !== "TACTICS" && !isCaptainOnly && (
         <div className="mt-6 grid gap-6 lg:grid-cols-2">
           <PitchBoard
-            teamLabel="Time 1"
+            teamLabel={`Time ${teamName(state.blueTeamColor)}`}
             teamColor={state.blueTeamColor}
             tactic={state.blueTactic}
             players={state.blue}
             accent="blue"
+            rearrange={canRearrange(state.blueTeamColor)}
+            onMoveSlot={(fromSlot, toSlot) =>
+              moveSlot(state.blueTeamColor, fromSlot, toSlot)
+            }
           />
           <PitchBoard
-            teamLabel="Time 2"
+            teamLabel={`Time ${teamName(state.yellowTeamColor)}`}
             teamColor={state.yellowTeamColor}
             tactic={state.yellowTactic}
             players={state.yellow}
             accent="yellow"
+            rearrange={canRearrange(state.yellowTeamColor)}
+            onMoveSlot={(fromSlot, toSlot) =>
+              moveSlot(state.yellowTeamColor, fromSlot, toSlot)
+            }
           />
         </div>
       )}
 
-      {state?.phase === "DRAFT" && (
+      {state &&
+        (state.phase === "DRAFT" ||
+          (state.phase === "READY" && state.status === "PICKING")) && (
         <>
+          {state.phase === "DRAFT" && (
           <section className="mt-8">
             <h2 className="text-sm font-extrabold uppercase text-baba-blue">
               Escolha a posição ({turnLabel})
@@ -392,6 +454,10 @@ export default function EscalacaoPage() {
                 selectedSlotId={selectedSlot}
                 openSlotIds={draftOpenSlots.map((s) => s.slotId)}
                 onSlotClick={setSelectedSlot}
+                rearrange={canRearrange(draftTeamColor)}
+                onMoveSlot={(fromSlot, toSlot) =>
+                  moveSlot(draftTeamColor, fromSlot, toSlot)
+                }
               />
             </div>
             {canDraftPick && !selectedSlot && (
@@ -400,13 +466,22 @@ export default function EscalacaoPage() {
               </p>
             )}
           </section>
+          )}
 
           <section className="mt-8">
-            <h2 className="text-sm font-extrabold uppercase text-baba-blue">
-              Jogadores disponíveis
+            <h2 className={`flex items-center gap-2 text-sm font-extrabold uppercase ${draftClub?.text ?? "text-baba-blue"}`}>
+              {draftClub && <ClubCrest club={draftTeamColor} size={24} />}
+              {draftClub ? `Disponíveis para o ${draftClub.name}` : "Jogadores disponíveis"}
             </h2>
+            {state.isBavi && (
+              <p className="mt-1 text-xs font-medium text-muted-foreground">
+                {availablePlayers.length
+                  ? "Só aparecem jogadores que têm este clube como time do coração."
+                  : "Não há mais jogadores deste clube disponíveis na lista de presença."}
+              </p>
+            )}
             <ul className="mt-3 space-y-2">
-              {state.available.map((row) => {
+              {availablePlayers.map((row) => {
                 const fit = selectedSlot
                   ? positionFitLevel(
                       selectedSlot,
@@ -436,7 +511,7 @@ export default function EscalacaoPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       {selectedSlot && <FitBadge level={fit} />}
-                      {canDraftPick && selectedSlot && (
+                      {canDraftPick && (state.phase === "READY" || selectedSlot) && (
                         <Button
                           type="button"
                           size="sm"
@@ -477,13 +552,15 @@ export default function EscalacaoPage() {
         </>
       )}
 
-      {!canDraftPick && state?.phase === "DRAFT" && (
+      {!canDraftPick &&
+        (state?.phase === "DRAFT" ||
+          (state?.phase === "READY" && state.status === "PICKING")) && (
         <p className="mt-6 rounded-md bg-muted px-4 py-3 text-sm font-semibold">
           Acompanhe o bate ao vivo. {turnLabel}
         </p>
       )}
 
-      {isDiretoria && (state?.phase === "READY" || state?.phase === "DRAFT") && (
+      {isDiretoria && state?.phase === "READY" && state.status === "PICKING" && (
         <Button
           type="button"
           className="mt-8 min-h-11 bg-baba-yellow font-extrabold text-baba-blue-deep"
@@ -498,19 +575,23 @@ export default function EscalacaoPage() {
 
 function TacticCard({
   title,
+  teamColor,
   confirmed,
   canEdit,
   onConfirm,
   initialTactic,
   captainName,
+  captainPositions,
   accent,
 }: {
   title: string;
+  teamColor: string;
   confirmed: boolean;
   canEdit: boolean;
   onConfirm: (tactic: string) => void;
   initialTactic: string;
   captainName: string | null;
+  captainPositions: string[];
   accent: "blue" | "yellow";
 }) {
   const [tactic, setTactic] = useState(initialTactic || DEFAULT_TACTIC);
@@ -519,9 +600,8 @@ function TacticCard({
     setTactic(initialTactic || DEFAULT_TACTIC);
   }, [initialTactic]);
 
-  const teamColor = title.replace("Time ", "");
   const club = baviClub(teamColor);
-  const captainSlot = captainSlotForTactic(tactic);
+  const captainSlot = bestCaptainSlot(tactic, captainPositions);
   const preview =
     captainName && !confirmed
       ? [{ slotId: captainSlot, displayName: captainName }]
@@ -559,12 +639,12 @@ function TacticCard({
           <p className="text-lg font-extrabold">{tactic}</p>
         )}
         <p className="text-xs text-muted-foreground">
-          O capitão entra automaticamente na posição central da meia (
-          {captainSlotForTactic(tactic)}).
+          O capitão entra automaticamente na vaga de melhor encaixe (
+          {captainSlot}).
         </p>
         <PitchBoard
           teamLabel={title}
-          teamColor={title.replace("Time ", "")}
+          teamColor={teamColor}
           tactic={tactic}
           players={[]}
           accent={accent}

@@ -66,7 +66,15 @@ export class CreateMatchDto {
   @IsString()
   notes?: string;
 
-  @ApiPropertyOptional({ description: 'Ano da season; default = ano de startsAt' })
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  bannerMessage?: string;
+
+  @ApiPropertyOptional({
+    description: 'Ano da season; default = ano de startsAt',
+  })
   @IsOptional()
   @IsInt()
   @Min(2020)
