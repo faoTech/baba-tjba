@@ -3,7 +3,6 @@
 import Link from "next/link";
 import { NotificationBell } from "@/components/notification-bell";
 import { DesktopNav } from "@/components/layout/desktop-nav";
-import { NavSheet } from "@/components/layout/nav-sheet";
 import { UserMenu } from "@/components/layout/user-menu";
 import type { PublicUser } from "@/lib/api";
 
@@ -23,7 +22,6 @@ export function AppHeader({ user }: { user: PublicUser }) {
         <div className="ml-auto flex shrink-0 items-center gap-0.5 sm:gap-1">
           <NotificationBell />
           <UserMenu user={user} />
-          <NavSheet user={user} />
         </div>
       </div>
     </header>

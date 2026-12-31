@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
 
 type Step = {
@@ -12,11 +15,24 @@ type Step = {
 };
 
 export function MatchStepper({ steps }: { steps: Step[] }) {
+  const navRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const active = navRef.current?.querySelector<HTMLElement>(
+      "[data-active=true]",
+    );
+    active?.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }, [steps]);
+
   return (
-    <nav className="flex flex-wrap gap-2" aria-label="Etapas da partida">
+    <nav
+      ref={navRef}
+      className="flex gap-2 overflow-x-auto overscroll-x-contain py-0.5 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      aria-label="Etapas da partida"
+    >
       {steps.map((step) => {
         const className = cn(
-          "rounded-full px-3 py-1.5 text-xs font-extrabold transition",
+          "shrink-0 whitespace-nowrap rounded-full px-3 py-1.5 text-xs font-extrabold transition",
           step.active
             ? "bg-baba-yellow text-baba-blue-deep"
             : step.done
@@ -33,6 +49,7 @@ export function MatchStepper({ steps }: { steps: Step[] }) {
               key={step.id}
               title={step.lockedReason}
               aria-disabled="true"
+              data-active={step.active ? "true" : undefined}
               className={className}
             >
               {step.label}
@@ -41,7 +58,12 @@ export function MatchStepper({ steps }: { steps: Step[] }) {
         }
 
         return (
-          <Link key={step.id} href={step.href} className={className}>
+          <Link
+            key={step.id}
+            href={step.href}
+            data-active={step.active ? "true" : undefined}
+            className={className}
+          >
             {step.label}
           </Link>
         );

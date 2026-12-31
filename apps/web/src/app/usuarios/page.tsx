@@ -3,7 +3,6 @@
 import {
   ACCOUNT_ACTION_HINTS_PT,
   AccountActionType,
-  createUserSchema,
   formatBrPhoneMask,
   UserRole,
 } from "@baba-tjba/shared";
@@ -13,12 +12,6 @@ import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
-import {
-  BirthdayField,
-  birthdayPayload,
-  EMPTY_BIRTHDAY,
-  type BirthdayDraft,
-} from "@/components/birthday-field";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingScreen } from "@/components/loading-screen";
 import { PageHeader } from "@/components/page-header";
@@ -32,13 +25,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { CreateUserSheet } from "@/components/users/create-user-sheet";
 import {
   Sheet,
   SheetContent,
@@ -51,7 +38,6 @@ import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
   apiApplyAccountAction,
-  apiCreateUser,
   apiListAccountActions,
   apiListUsers,
   apiRegenerateInvite,
@@ -64,18 +50,6 @@ import {
   ROLE_LABEL,
   accountStatusClass,
 } from "@/lib/finance-labels";
-
-const ROLE_OPTIONS = [
-  UserRole.ASSOCIADO,
-  UserRole.GOLEIRO,
-  UserRole.SOCIO_TORCEDOR,
-  UserRole.DIRETORIA,
-] as const;
-
-const ROLE_ITEMS = ROLE_OPTIONS.map((option) => ({
-  value: option as string,
-  label: ROLE_LABEL[option] ?? option,
-}));
 
 const STATUS_LABEL: Record<string, string> = {
   pendente: "Pendente",
@@ -127,10 +101,6 @@ export default function UsuariosPage() {
   const { ready, accessToken, user } = useRequireAuth();
   const queryClient = useQueryClient();
   const isDiretoria = user?.role === UserRole.DIRETORIA;
-  const [name, setName] = useState("");
-  const [phone, setPhone] = useState("");
-  const [birthday, setBirthday] = useState<BirthdayDraft>(EMPTY_BIRTHDAY);
-  const [role, setRole] = useState<UserRole>(UserRole.ASSOCIADO);
   const [query, setQuery] = useState("");
   const [invite, setInvite] = useState<CreatedInvite | null>(null);
   const [actionTarget, setActionTarget] = useState<PublicUser | null>(null);
@@ -142,39 +112,6 @@ export default function UsuariosPage() {
     queryKey: ["users"],
     enabled: ready && isDiretoria && Boolean(accessToken),
     queryFn: () => apiListUsers(accessToken!),
-  });
-
-  const createMutation = useMutation({
-    mutationFn: () => {
-      const parsed = createUserSchema.safeParse({
-        name,
-        phone,
-        role,
-        birthday: birthdayPayload(birthday),
-      });
-      if (!parsed.success) {
-        throw new Error(parsed.error.issues[0]?.message ?? "Dados inválidos");
-      }
-      return apiCreateUser(accessToken!, parsed.data);
-    },
-    onSuccess: (created) => {
-      setInvite(created);
-      setName("");
-      setPhone("");
-      setBirthday(EMPTY_BIRTHDAY);
-      setRole(UserRole.ASSOCIADO);
-      toast.success("Usuário cadastrado. Copie o link e o PIN.");
-      void queryClient.invalidateQueries({ queryKey: ["users"] });
-    },
-    onError: (error) => {
-      toast.error(
-        error instanceof ApiError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : "Falha ao cadastrar usuário",
-      );
-    },
   });
 
   const inviteMutation = useMutation({
@@ -275,82 +212,9 @@ export default function UsuariosPage() {
     <AppShell wide>
       <PageHeader
         title="Usuários"
+        className="items-center"
+        actions={<CreateUserSheet onCreated={setInvite} />}
       />
-
-      <Card className="mt-6 border-2 border-baba-blue/15">
-        <CardHeader>
-          <CardTitle className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
-            Novo usuário
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 md:grid-cols-2">
-          <div className="space-y-2">
-            <Label htmlFor="novo-nome">Nome</Label>
-            <Input
-              id="novo-nome"
-              className="min-h-11 font-semibold"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Nome completo"
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="novo-telefone">Telefone</Label>
-            <Input
-              id="novo-telefone"
-              type="tel"
-              inputMode="numeric"
-              className="min-h-11 font-semibold"
-              value={phone}
-              maxLength={16}
-              placeholder="(71) 99999-9999"
-              onChange={(event) =>
-                setPhone(formatBrPhoneMask(event.target.value))
-              }
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="novo-perfil">Perfil</Label>
-            <Select
-              items={ROLE_ITEMS}
-              value={role as string}
-              onValueChange={(value) => {
-                if (typeof value === "string") setRole(value as UserRole);
-              }}
-            >
-              <SelectTrigger id="novo-perfil" className="min-h-11 w-full font-semibold">
-                <SelectValue placeholder="Perfil" />
-              </SelectTrigger>
-              <SelectContent alignItemWithTrigger={false}>
-                {ROLE_ITEMS.map((item) => (
-                  <SelectItem key={item.value} value={item.value}>
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {role === UserRole.GOLEIRO && (
-              <p className="text-xs font-semibold text-muted-foreground">
-                Posição definida automaticamente: Goleiro.
-              </p>
-            )}
-          </div>
-          <BirthdayField
-            id="novo-aniversario"
-            value={birthday}
-            onChange={setBirthday}
-            triggerClassName="min-h-11 font-semibold"
-          />
-          <Button
-            type="button"
-            className="min-h-11 self-end font-extrabold md:col-span-2 md:justify-self-end"
-            disabled={createMutation.isPending}
-            onClick={() => createMutation.mutate()}
-          >
-            {createMutation.isPending ? "Salvando…" : "Cadastrar"}
-          </Button>
-        </CardContent>
-      </Card>
 
       {invite && (
         <Card className="mt-4 border-2 border-baba-yellow bg-baba-yellow/15">
@@ -415,7 +279,7 @@ export default function UsuariosPage() {
         </Card>
       )}
 
-      <section className="mt-6">
+      <section className={invite ? "mt-6" : "mt-6"}>
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <h2 className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
             Cadastrados

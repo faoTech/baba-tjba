@@ -11,7 +11,7 @@ export function DesktopNav({ user }: { user: PublicUser }) {
 
   return (
     <nav
-      className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto py-0.5 md:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 overflow-x-auto py-1 md:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       aria-label="Navegação principal"
     >
       {items.map((item) => (

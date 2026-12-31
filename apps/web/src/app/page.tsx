@@ -1,94 +1,108 @@
 "use client";
 
-import { UserRole } from "@baba-tjba/shared";
+import { MatchStatus, UserRole } from "@baba-tjba/shared";
+import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
-import Link from "next/link";
+import { useEffect, useState } from "react";
 import { AppShell } from "@/components/app-shell";
-import { FeatureCard } from "@/components/feature-card";
+import { HomeMatchCard, LastResult } from "@/components/home/home-match-card";
+import { CurrentTide, GroupSummary } from "@/components/home/home-summary";
 import { LoadingScreen } from "@/components/loading-screen";
-import { PageHeader } from "@/components/page-header";
-import { buttonVariants } from "@/components/ui/button";
+import { useMatchRealtime } from "@/hooks/use-match-realtime";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { useTideNowQuery } from "@/hooks/use-tides";
-import { cn } from "@/lib/utils";
+import { apiGetScoreboard, apiListAttendance, apiListMatches } from "@/lib/api";
+import { selectHomeMatches } from "@/lib/home-match";
 
 export default function Home() {
   const { ready, user, accessToken } = useRequireAuth();
-  const isDiretoria = user?.role === UserRole.DIRETORIA;
   const tidesQuery = useTideNowQuery(accessToken, ready);
+  const matches = useQuery({
+    queryKey: ["matches"],
+    enabled: ready,
+    queryFn: () => apiListMatches(accessToken!),
+  });
+
+  // Reavaliar a agenda na virada do dia sem consultar a API a cada minuto.
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const tick = () => setNow(new Date());
+    const timer = window.setInterval(tick, 60_000);
+    window.addEventListener("focus", tick);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", tick);
+    };
+  }, []);
+
+  const { featured, score } = selectHomeMatches(matches.data ?? [], now);
+  const lastResult = featured?.status === MatchStatus.LIVE ? null : score;
+  const active = featured && featured.status !== MatchStatus.DRAFT ? featured : null;
+  const captain = active && (active.blueCaptainId === user?.id || active.yellowCaptainId === user?.id);
+  const goalkeeper = featured?.goalkeepers?.some((player) => player.id === user?.id);
+  useMatchRealtime(active?.id, ready && Boolean(active));
+
+  const attendance = useQuery({
+    queryKey: ["attendance", active?.id],
+    enabled: ready && Boolean(active) && !captain && !goalkeeper,
+    queryFn: () => apiListAttendance(accessToken!, active!.id),
+  });
+  const scoreboard = useQuery({
+    queryKey: ["scoreboard", score?.id],
+    enabled: ready && Boolean(score),
+    queryFn: () => apiGetScoreboard(accessToken!, score!.id),
+  });
 
   if (!ready || !user) {
     return <LoadingScreen />;
   }
 
+  const present = attendance.data?.some((entry) => entry.userId === user.id);
+  const personalNote = captain
+    ? "Você é capitão"
+    : goalkeeper
+      ? "Você está escalado como goleiro"
+      : present
+        ? "Sua presença foi registrada"
+        : undefined;
+  const scoreProps = { score: scoreboard.data, loading: scoreboard.isLoading };
+
   return (
-    <AppShell>
-      <div className="flex flex-col items-center text-center">
-        <Image
-          src="/logo-baba-tjba.png"
-          alt="Logo Baba Amigos do TJBA"
-          width={180}
-          height={210}
-          priority
-          className="mb-4 h-auto w-36 drop-shadow-md"
-        />
-        <PageHeader
-          className="w-full max-w-md flex-col items-center text-center"
-          title={`Olá, ${user.name}`}
-          description="Futebol é amizade. Marés, presença e times azul/amarelo em Piatã."
-        />
-        <p className="mt-1 font-[family-name:var(--font-display)] text-xs font-semibold uppercase tracking-[0.2em] text-baba-blue">
-          Desde 1991 · Praia de Piatã
-        </p>
-
-        {tidesQuery.data && (
-          <FeatureCard
-            className="mt-6 w-full max-w-md text-left"
-            href="/mares"
-            title="Maré agora em Piatã"
-            description={tidesQuery.data.trendLabel}
-          >
-            {tidesQuery.data.nextEvent && (
-              <p className="px-6 pb-4 text-xs font-semibold text-muted-foreground">
-                Próxima{" "}
-                {tidesQuery.data.nextEvent.kind === "HIGH" ? "alta" : "baixa"} às{" "}
-                {tidesQuery.data.nextEvent.time} ·{" "}
-                {tidesQuery.data.nextEvent.level.toFixed(2)} m
-              </p>
-            )}
-          </FeatureCard>
-        )}
-
-        <div className="mt-8 grid w-full max-w-md gap-3 sm:grid-cols-2">
-          <Link
-            href="/partidas"
-            className={cn(
-              buttonVariants({ size: "lg" }),
-              "min-h-11 justify-center font-extrabold sm:col-span-2",
-            )}
-          >
-            Partidas e presença
-          </Link>
-          <Link
-            href="/mares"
-            className={cn(
-              buttonVariants({ variant: "secondary", size: "lg" }),
-              "min-h-11 justify-center font-extrabold sm:col-span-2",
-            )}
-          >
-            Tábua das marés
-          </Link>
-          {isDiretoria && (
-            <Link
-              href="/financeiro"
-              className={cn(
-                buttonVariants({ variant: "outline", size: "lg" }),
-                "min-h-11 justify-center border-baba-blue font-extrabold text-baba-blue sm:col-span-2",
-              )}
-            >
-              Financeiro
-            </Link>
-          )}
+    <AppShell wide>
+      <div className="mx-auto max-w-5xl text-base [overflow-wrap:anywhere]">
+        <div className="mb-5 flex items-center gap-3">
+          <Image
+            src="/logo-baba-tjba.png"
+            alt=""
+            width={64}
+            height={64}
+            priority
+            className="size-14 shrink-0 rounded-xl shadow-sm sm:size-16"
+          />
+          <div>
+            <h1 className="font-[family-name:var(--font-display)] text-3xl font-extrabold leading-tight text-baba-blue-deep sm:text-4xl">
+              Olá, {user.name.trim().split(/\s+/)[0]}!
+            </h1>
+            <p className="font-medium text-muted-foreground">Baba Amigos do TJBA · Desde 1991</p>
+          </div>
+        </div>
+        <div className="grid items-start gap-4 md:grid-cols-[1.45fr_1fr] md:gap-5">
+          <div className={lastResult ? undefined : "md:row-span-2"}>
+            <HomeMatchCard
+              match={featured}
+              loading={matches.isLoading}
+              error={matches.isError}
+              isDiretoria={user.role === UserRole.DIRETORIA}
+              personalNote={personalNote}
+              liveScore={scoreProps}
+            />
+          </div>
+          <CurrentTide tide={tidesQuery.data} loading={tidesQuery.isLoading} />
+          <div className={lastResult ? "md:col-start-2 md:row-span-2 md:row-start-1" : undefined}>
+            <GroupSummary user={user} showMatches={Boolean(featured)}>
+              {lastResult && <LastResult match={lastResult} {...scoreProps} />}
+            </GroupSummary>
+          </div>
         </div>
       </div>
     </AppShell>

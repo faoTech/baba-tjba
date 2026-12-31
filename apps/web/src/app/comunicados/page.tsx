@@ -1,23 +1,46 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { X } from "lucide-react";
+import { useEffect, useState } from "react";
 import toast from "react-hot-toast";
+import { CreateAnnouncementSheet } from "@/components/announcements/create-announcement-sheet";
 import { AppShell } from "@/components/app-shell";
+import { EmptyState } from "@/components/empty-state";
+import { LoadingScreen } from "@/components/loading-screen";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
-  apiCreateAnnouncement,
   apiDeleteAnnouncement,
   apiListAnnouncements,
+  type Announcement,
 } from "@/lib/api";
+
+function formatNoticeDate(value: string) {
+  return new Date(value).toLocaleString("pt-BR");
+}
 
 export default function ComunicadosPage() {
   const { ready, accessToken, user } = useRequireAuth();
   const isDiretoria = user?.role === "DIRETORIA";
   const queryClient = useQueryClient();
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  const [toDelete, setToDelete] = useState<Announcement | null>(null);
 
   const listQuery = useQuery({
     queryKey: ["announcements"],
@@ -25,109 +48,153 @@ export default function ComunicadosPage() {
     queryFn: () => apiListAnnouncements(accessToken!),
   });
 
-  const createMutation = useMutation({
-    mutationFn: () =>
-      apiCreateAnnouncement(accessToken!, { title, body, publish: true }),
-    onSuccess: () => {
-      toast.success("Comunicado publicado");
-      setTitle("");
-      setBody("");
-      void queryClient.invalidateQueries({ queryKey: ["announcements"] });
-      void queryClient.invalidateQueries({ queryKey: ["unread-count"] });
-    },
-    onError: (e) =>
-      toast.error(e instanceof ApiError ? e.message : "Falha ao publicar"),
-  });
-
   const deleteMutation = useMutation({
     mutationFn: (id: string) => apiDeleteAnnouncement(accessToken!, id),
     onSuccess: () => {
       toast.success("Removido");
+      setToDelete(null);
       void queryClient.invalidateQueries({ queryKey: ["announcements"] });
     },
+    onError: (error) =>
+      toast.error(
+        error instanceof ApiError ? error.message : "Falha ao remover",
+      ),
   });
 
-  if (!ready) {
-    return (
-      <main className="flex min-h-dvh items-center justify-center">
-        Carregando…
-      </main>
+  useEffect(() => {
+    if (!listQuery.isError) return;
+    toast.error(
+      listQuery.error instanceof ApiError
+        ? listQuery.error.message
+        : "Falha ao carregar comunicados",
     );
+  }, [listQuery.isError, listQuery.error]);
+
+  if (!ready) {
+    return <LoadingScreen variant="plain" />;
   }
+
+  const announcements = listQuery.data ?? [];
 
   return (
     <AppShell>
-      <h1 className="font-[family-name:var(--font-display)] text-3xl font-extrabold text-[var(--baba-blue)]">
-        Comunicados
-      </h1>
-      <p className="mt-1 text-sm font-medium">Avisos oficiais da diretoria.</p>
+      <header>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="min-w-0 font-[family-name:var(--font-display)] text-3xl font-extrabold text-baba-blue">
+            Comunicados
+          </h1>
+          {isDiretoria && <CreateAnnouncementSheet />}
+        </div>
+      </header>
 
-      {isDiretoria && (
-        <section className="mt-6 rounded-xl border-2 border-[var(--baba-blue)]/20 bg-white p-4">
-          <h2 className="text-sm font-extrabold uppercase text-[var(--baba-blue)]">
-            Novo comunicado
-          </h2>
-          <input
-            className="mt-3 w-full rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
-            placeholder="Título"
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          <textarea
-            className="mt-2 w-full rounded-md border-2 border-[var(--baba-blue)]/30 px-3 py-2 text-sm font-semibold"
-            rows={4}
-            placeholder="Mensagem"
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-          />
-          <button
-            type="button"
-            disabled={!title || !body || createMutation.isPending}
-            onClick={() => createMutation.mutate()}
-            className="mt-3 rounded-md bg-[var(--baba-yellow)] px-4 py-2 text-sm font-extrabold text-[var(--baba-blue-deep)] disabled:opacity-50"
-          >
-            Publicar (notifica o grupo no app)
-          </button>
-        </section>
+      {listQuery.isLoading ? (
+        <p className="mt-6 text-sm font-semibold">Carregando comunicados…</p>
+      ) : listQuery.isError ? (
+        <EmptyState
+          className="mt-6"
+          title="Não foi possível carregar os comunicados"
+          description="Tente novamente em instantes."
+          action={
+            <Button
+              type="button"
+              className="min-h-11 font-extrabold"
+              onClick={() => void listQuery.refetch()}
+            >
+              Tentar de novo
+            </Button>
+          }
+        />
+      ) : announcements.length === 0 ? (
+        <EmptyState
+          className="mt-6"
+          title="Nenhum comunicado ainda"
+          description={
+            isDiretoria
+              ? "Publique o primeiro aviso para o grupo."
+              : "Quando a diretoria publicar um aviso, ele aparece aqui."
+          }
+        />
+      ) : (
+        <ul className="mt-6 space-y-3">
+          {announcements.map((item) => (
+            <li key={item.id}>
+              <Card className="border-2 border-baba-blue/15">
+                <CardHeader>
+                  <CardTitle className="font-extrabold text-baba-blue">
+                    {item.title}
+                  </CardTitle>
+                  {isDiretoria && (
+                    <CardAction>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="min-h-11 min-w-11 text-red-700 hover:text-red-800"
+                        aria-label={`Remover ${item.title}`}
+                        onClick={() => setToDelete(item)}
+                      >
+                        <X className="size-5" aria-hidden />
+                      </Button>
+                    </CardAction>
+                  )}
+                </CardHeader>
+                <CardContent>
+                  <p className="whitespace-pre-wrap text-sm font-medium">
+                    {item.body}
+                  </p>
+                  <p className="mt-3 text-xs font-semibold text-muted-foreground">
+                    {item.authorName}
+                    {item.publishedAt
+                      ? ` · ${formatNoticeDate(item.publishedAt)}`
+                      : ""}
+                  </p>
+                </CardContent>
+              </Card>
+            </li>
+          ))}
+        </ul>
       )}
 
-      <ul className="mt-6 space-y-3">
-        {(listQuery.data ?? []).map((a) => (
-          <li
-            key={a.id}
-            className="rounded-xl border-2 border-[var(--baba-blue)]/15 bg-white p-4"
-          >
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <h2 className="font-extrabold text-[var(--baba-blue)]">
-                {a.title}
-              </h2>
-              {isDiretoria && (
-                <button
-                  type="button"
-                  className="text-xs font-bold text-red-700"
-                  onClick={() => deleteMutation.mutate(a.id)}
-                >
-                  Remover
-                </button>
-              )}
-            </div>
-            <p className="mt-2 whitespace-pre-wrap text-sm font-medium">
-              {a.body}
-            </p>
-            <p className="mt-2 text-xs text-[var(--baba-ink)]/60">
-              {a.authorName}
-              {a.publishedAt
-                ? ` · ${new Date(a.publishedAt).toLocaleString("pt-BR")}`
-                : ""}
-            </p>
-          </li>
-        ))}
-        {(listQuery.data?.length ?? 0) === 0 && (
-          <li className="text-sm text-[var(--baba-ink)]/70">
-            Nenhum comunicado ainda.
-          </li>
-        )}
-      </ul>
+      <Sheet
+        open={Boolean(toDelete)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setToDelete(null);
+        }}
+      >
+        <SheetContent side="bottom" className="max-h-[90vh] overflow-y-auto">
+          <SheetHeader>
+            <SheetTitle className="font-[family-name:var(--font-display)] text-2xl font-extrabold text-baba-blue">
+              Remover comunicado
+            </SheetTitle>
+            <SheetDescription className="font-medium">
+              {toDelete
+                ? `“${toDelete.title}” sai da lista de avisos.`
+                : "Este aviso sai da lista."}
+            </SheetDescription>
+          </SheetHeader>
+          <SheetFooter className="pb-[max(1rem,env(safe-area-inset-bottom))]">
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11 font-extrabold"
+              disabled={deleteMutation.isPending}
+              onClick={() => setToDelete(null)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              className="min-h-11 bg-red-700 font-extrabold text-white hover:bg-red-800"
+              disabled={!toDelete || deleteMutation.isPending}
+              onClick={() => {
+                if (toDelete) deleteMutation.mutate(toDelete.id);
+              }}
+            >
+              {deleteMutation.isPending ? "Removendo…" : "Remover"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </AppShell>
   );
 }

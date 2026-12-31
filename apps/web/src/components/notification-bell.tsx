@@ -2,27 +2,38 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { BellIcon } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import {
+  ApiError,
   apiListNotifications,
   apiMarkAllNotificationsRead,
   apiMarkNotificationRead,
   apiUnreadCount,
+  type AppNotification,
 } from "@/lib/api";
 import { useAuthStore } from "@/stores/auth-store";
 
+function formatNoticeDate(value: string) {
+  return new Date(value).toLocaleString("pt-BR");
+}
+
 export function NotificationBell() {
+  const router = useRouter();
   const accessToken = useAuthStore((s) => s.accessToken);
   const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
 
   const countQuery = useQuery({
     queryKey: ["unread-count"],
@@ -33,7 +44,7 @@ export function NotificationBell() {
 
   const listQuery = useQuery({
     queryKey: ["notifications"],
-    enabled: Boolean(accessToken),
+    enabled: open && Boolean(accessToken),
     queryFn: () => apiListNotifications(accessToken!),
   });
 
@@ -55,10 +66,29 @@ export function NotificationBell() {
 
   const count = countQuery.data?.count ?? 0;
   const items = listQuery.data ?? [];
+  const unreadInList = items.some((item) => !item.readAt);
+  const showMarkAll = count > 0 || unreadInList;
+
+  const openNotice = (notice: AppNotification) => {
+    if (!notice.readAt) markOne.mutate(notice.id);
+    if (notice.linkPath) {
+      setOpen(false);
+      router.push(notice.linkPath);
+    }
+  };
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
+    <Sheet
+      open={open}
+      onOpenChange={(next) => {
+        setOpen(next);
+        if (next) {
+          void queryClient.invalidateQueries({ queryKey: ["notifications"] });
+          void queryClient.invalidateQueries({ queryKey: ["unread-count"] });
+        }
+      }}
+    >
+      <SheetTrigger
         render={
           <Button
             type="button"
@@ -75,66 +105,97 @@ export function NotificationBell() {
             {count > 9 ? "9+" : count}
           </span>
         )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent
-        align="end"
-        sideOffset={8}
-        className="w-80 max-w-[calc(100vw-2rem)] border-2 border-baba-yellow p-2"
+      </SheetTrigger>
+      <SheetContent
+        side="right"
+        className="overflow-hidden data-[side=right]:w-full data-[side=right]:sm:max-w-md"
       >
-        <div className="flex items-center justify-between px-2 py-1">
-          <DropdownMenuLabel className="p-0 font-extrabold text-baba-blue">
-            Notificações
-          </DropdownMenuLabel>
-          <button
-            type="button"
-            className="text-xs font-bold text-baba-blue underline"
-            onClick={() => markAll.mutate()}
-          >
-            Marcar todas
-          </button>
-        </div>
-        <DropdownMenuSeparator />
-        <ul className="max-h-72 space-y-1 overflow-y-auto">
-          {items.map((n) => (
-            <li key={n.id}>
-              <DropdownMenuItem
-                className={`flex cursor-pointer flex-col items-start gap-0.5 rounded-md px-2 py-2 ${
-                  n.readAt ? "bg-muted" : "bg-baba-yellow/25"
-                }`}
-                onClick={() => {
-                  if (!n.readAt) markOne.mutate(n.id);
-                }}
+        <SheetHeader>
+          <div className="flex items-start justify-between gap-3 pr-8">
+            <div>
+              <SheetTitle className="font-[family-name:var(--font-display)] text-2xl font-extrabold text-baba-blue">
+                Notificações
+              </SheetTitle>
+            </div>
+            {showMarkAll && (
+              <Button
+                type="button"
+                variant="outline"
+                className="min-h-11 shrink-0 font-extrabold"
+                disabled={markAll.isPending}
+                onClick={() => markAll.mutate()}
               >
-                <p className="text-xs font-extrabold text-baba-blue">{n.title}</p>
-                <p className="text-xs font-medium text-muted-foreground">
-                  {n.body}
-                </p>
-                {n.linkPath && (
-                  <Link
-                    href={n.linkPath}
-                    className="mt-1 text-xs font-bold text-baba-blue underline"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    Abrir
-                  </Link>
-                )}
-              </DropdownMenuItem>
-            </li>
-          ))}
-          {items.length === 0 && (
-            <li className="px-2 py-3 text-xs font-medium text-muted-foreground">
-              Nenhuma notificação.
-            </li>
+                {markAll.isPending ? "Marcando…" : "Marcar todas"}
+              </Button>
+            )}
+          </div>
+        </SheetHeader>
+
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto px-4">
+          {listQuery.isLoading && (
+            <p className="py-6 text-sm font-semibold text-muted-foreground">
+              Carregando notificações…
+            </p>
           )}
-        </ul>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          className="min-h-10 cursor-pointer justify-center font-extrabold text-baba-blue"
-          render={<Link href="/comunicados" />}
-        >
-          Ver avisos
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+
+          {listQuery.isError && (
+            <div className="rounded-xl border-2 border-baba-blue/15 bg-muted px-3 py-4">
+              <p className="text-sm font-semibold">
+                {listQuery.error instanceof ApiError
+                  ? listQuery.error.message
+                  : "Não foi possível carregar as notificações."}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                className="mt-3 min-h-11 font-extrabold"
+                onClick={() => void listQuery.refetch()}
+              >
+                Tentar de novo
+              </Button>
+            </div>
+          )}
+
+          {!listQuery.isLoading && !listQuery.isError && items.length === 0 && (
+            <p className="py-6 text-sm font-semibold text-muted-foreground">
+              Nenhuma notificação.
+            </p>
+          )}
+
+          {!listQuery.isLoading &&
+            !listQuery.isError &&
+            items.map((notice) => (
+              <button
+                key={notice.id}
+                type="button"
+                className={`min-h-11 w-full rounded-xl px-3 py-3 text-left transition ${
+                  notice.readAt ? "bg-muted" : "bg-baba-yellow/25"
+                }`}
+                onClick={() => openNotice(notice)}
+              >
+                <p className="text-sm font-extrabold text-baba-blue">
+                  {notice.title}
+                </p>
+                <p className="mt-1 text-sm font-medium text-muted-foreground">
+                  {notice.body}
+                </p>
+                <p className="mt-2 text-xs font-semibold text-baba-ink/60">
+                  {formatNoticeDate(notice.createdAt)}
+                </p>
+              </button>
+            ))}
+        </div>
+
+        <SheetFooter className="pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <Link
+            href="/comunicados"
+            className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-background px-2.5 text-sm font-extrabold hover:bg-muted"
+            onClick={() => setOpen(false)}
+          >
+            Ver comunicados
+          </Link>
+        </SheetFooter>
+      </SheetContent>
+    </Sheet>
   );
 }

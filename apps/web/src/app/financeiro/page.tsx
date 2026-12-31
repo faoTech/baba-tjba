@@ -5,11 +5,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
 import { EmptyState } from "@/components/empty-state";
 import { FeePaymentSheet } from "@/components/finance/fee-payment-sheet";
+import { FinanceSettingsSheet } from "@/components/finance/finance-settings-sheet";
 import { LoadingScreen } from "@/components/loading-screen";
 import { PageHeader } from "@/components/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +22,6 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
@@ -31,7 +31,6 @@ import {
   apiFinanceMembersOutside,
   apiFinanceSettings,
   apiFinanceSummary,
-  apiUpdateFinanceSettings,
   apiUpsertFee,
   type FinanceMemberRow,
 } from "@/lib/api";
@@ -44,10 +43,8 @@ import {
   feeStatusClass,
 } from "@/lib/finance-labels";
 import {
-  centsToInput,
   competenceLabel,
   formatBRL,
-  inputToCents,
   shiftCompetence,
 } from "@/lib/money";
 
@@ -69,8 +66,6 @@ export default function FinanceiroPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof FILTERS)[number]["id"]>("ALL");
   const [selected, setSelected] = useState<FinanceMemberRow | null>(null);
-  const [memberFeeInput, setMemberFeeInput] = useState("");
-  const [guestFeeInput, setGuestFeeInput] = useState("");
 
   const mineQuery = useQuery({
     queryKey: ["finance-me"],
@@ -128,34 +123,6 @@ export default function FinanceiroPage() {
     void queryClient.invalidateQueries({ queryKey: ["finance-me"] });
   };
 
-  const settingsMutation = useMutation({
-    mutationFn: () => {
-      const memberFeeCents = inputToCents(memberFeeInput);
-      const guestFeeCents = inputToCents(guestFeeInput);
-      if (memberFeeCents == null || guestFeeCents == null) {
-        throw new Error("Informe os dois valores padrão.");
-      }
-      return apiUpdateFinanceSettings(accessToken!, {
-        memberFeeCents,
-        guestFeeCents,
-      });
-    },
-    onSuccess: () => {
-      toast.success("Valores padrão atualizados");
-      void queryClient.invalidateQueries({ queryKey: ["finance-settings"] });
-      invalidateFinance();
-    },
-    onError: (error) => {
-      toast.error(
-        error instanceof ApiError
-          ? error.message
-          : error instanceof Error
-            ? error.message
-            : "Falha ao salvar valores",
-      );
-    },
-  });
-
   const payMutation = useMutation({
     mutationFn: (values: {
       userId: string;
@@ -184,13 +151,6 @@ export default function FinanceiroPage() {
       );
     },
   });
-
-  useEffect(() => {
-    const settings = settingsQuery.data;
-    if (!settings) return;
-    setMemberFeeInput(centsToInput(settings.memberFeeCents));
-    setGuestFeeInput(centsToInput(settings.guestFeeCents));
-  }, [settingsQuery.data]);
 
   if (!ready) {
     return <LoadingScreen variant="plain" />;
@@ -252,6 +212,8 @@ export default function FinanceiroPage() {
     <AppShell wide>
       <PageHeader
         title="Financeiro"
+        className="items-center"
+        actions={<FinanceSettingsSheet />}
       />
 
       <div className="mt-4 flex items-center justify-between gap-2">
@@ -321,44 +283,6 @@ export default function FinanceiroPage() {
             : `${summary?.membersPaidWithoutAmount} mensalidade(s) paga(s) ainda sem valor informado.`}
         </p>
       )}
-
-      <Card className="mt-6 border-2 border-baba-blue/15">
-        <CardHeader>
-          <CardTitle className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
-            Valores padrão
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-          <div className="space-y-2">
-            <Label htmlFor="member-fee">Mensalidade (R$)</Label>
-            <Input
-              id="member-fee"
-              inputMode="decimal"
-              className="min-h-11 font-semibold"
-              value={memberFeeInput}
-              onChange={(event) => setMemberFeeInput(event.target.value)}
-            />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="guest-fee">Convidado (R$)</Label>
-            <Input
-              id="guest-fee"
-              inputMode="decimal"
-              className="min-h-11 font-semibold"
-              value={guestFeeInput}
-              onChange={(event) => setGuestFeeInput(event.target.value)}
-            />
-          </div>
-          <Button
-            type="button"
-            className="min-h-11 self-end font-extrabold"
-            disabled={settingsMutation.isPending}
-            onClick={() => settingsMutation.mutate()}
-          >
-            Salvar
-          </Button>
-        </CardContent>
-      </Card>
 
       <section className="mt-6">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">

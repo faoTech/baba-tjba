@@ -65,17 +65,12 @@ export function canCreateMatch(user: PublicUser | null): boolean {
   return user?.role === UserRole.DIRETORIA;
 }
 
-function isPrimary(item: NavItem, user: PublicUser | null): boolean {
-  // Com o botão + no centro, um quarto item equilibra os dois lados.
-  return Boolean(item.primary) || (canCreateMatch(user) && item.href === "/rankings");
-}
-
 export function primaryNavItems(user: PublicUser | null): NavItem[] {
-  return navItemsForUser(user).filter((item) => isPrimary(item, user));
+  return navItemsForUser(user).filter((item) => item.primary);
 }
 
 export function secondaryNavItems(user: PublicUser | null): NavItem[] {
-  return navItemsForUser(user).filter((item) => !isPrimary(item, user));
+  return navItemsForUser(user).filter((item) => !item.primary);
 }
 
 export function isNavActive(pathname: string, href: string): boolean {
