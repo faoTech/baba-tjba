@@ -29,6 +29,12 @@
       }
     },
     {
+      "source": "/_next/(.*)",
+      "destination": {
+        "service": "web"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "web"

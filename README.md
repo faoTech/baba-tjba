@@ -93,7 +93,9 @@ npm run dev
 | API Health | http://localhost:3001/api/health |
 | Swagger | http://localhost:3001/api/docs |
 
-### Seed DIRETORIA (dev)
+### Seed DIRETORIA
+
+A API cria só o usuário de diretoria padrão, se ainda não existir. Associados e goleiros não são gerados automaticamente.
 
 Após a primeira subida da API com Postgres:
 
