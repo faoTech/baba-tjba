@@ -1,8 +1,8 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { ArrowDown, ArrowUp, Waves } from "lucide-react";
-import { ApiError, apiTidesMonth, type TideDay, type TideEvent, type TideMonth } from "@/lib/api";
+import { useTideMonthQuery } from "@/hooks/use-tides";
+import { ApiError, type TideDay, type TideEvent, type TideMonth } from "@/lib/api";
 
 type DateParts = { year: number; month: number; day: number; hour: number; minute: number };
 type Point = TideEvent & { at: number };
@@ -69,16 +69,6 @@ function pad(n: number) {
   return String(n).padStart(2, "0");
 }
 
-function useTideMonth(token: string, month: number, enabled = true) {
-  return useQuery({
-    queryKey: ["tides-month", month],
-    enabled,
-    staleTime: 60 * 60 * 1000,
-    retry: 1,
-    queryFn: () => apiTidesMonth(token, month),
-  });
-}
-
 export function TideDayOverview({
   token,
   startsLocal,
@@ -92,10 +82,20 @@ export function TideDayOverview({
   const before = shiftDay(target, -1);
   const after = shiftDay(target, 1);
 
-  const monthQuery = useTideMonth(token, target.month);
+  const monthQuery = useTideMonthQuery(token, target.year, target.month);
   const day = findDay(monthQuery.data, target);
-  const beforeQuery = useTideMonth(token, before.month, hasChoice && Boolean(day) && before.year === target.year);
-  const afterQuery = useTideMonth(token, after.month, hasChoice && Boolean(day) && after.year === target.year);
+  const beforeQuery = useTideMonthQuery(
+    token,
+    before.year,
+    before.month,
+    hasChoice && Boolean(day) && before.year === target.year,
+  );
+  const afterQuery = useTideMonthQuery(
+    token,
+    after.year,
+    after.month,
+    hasChoice && Boolean(day) && after.year === target.year,
+  );
 
   const dateLabel = `${pad(target.day)}/${pad(target.month)}`;
   const timeLabel = `${pad(target.hour)}:${pad(target.minute)}`;

@@ -1,6 +1,5 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 import { AppShell } from "@/components/app-shell";
@@ -17,11 +16,11 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
-  apiTidesMonth,
-  apiTidesNow,
-  type TideDay,
-  type TideEvent,
-} from "@/lib/api";
+  bahiaCalendarParts,
+  useTideMonthQuery,
+  useTideNowQuery,
+} from "@/hooks/use-tides";
+import { type TideDay, type TideEvent } from "@/lib/api";
 
 const MONTHS = [
   "Janeiro",
@@ -105,20 +104,16 @@ function DayCard({ day }: { day: TideDay }) {
 
 export default function MaresPage() {
   const { ready, accessToken } = useRequireAuth();
-  const currentMonth = new Date().getMonth() + 1;
-  const [month, setMonth] = useState(currentMonth);
+  const bahiaNow = bahiaCalendarParts();
+  const [month, setMonth] = useState(bahiaNow.month);
 
-  const nowQuery = useQuery({
-    queryKey: ["tides-now"],
-    enabled: ready && Boolean(accessToken),
-    queryFn: () => apiTidesNow(accessToken!),
-  });
-
-  const monthQuery = useQuery({
-    queryKey: ["tides-month", month],
-    enabled: ready && Boolean(accessToken),
-    queryFn: () => apiTidesMonth(accessToken!, month),
-  });
+  const nowQuery = useTideNowQuery(accessToken, ready);
+  const monthQuery = useTideMonthQuery(
+    accessToken,
+    bahiaNow.year,
+    month,
+    ready,
+  );
 
   const saturdays = useMemo(
     () => (monthQuery.data?.days ?? []).filter((d) => d.isSaturday),

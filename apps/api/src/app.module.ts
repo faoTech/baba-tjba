@@ -28,6 +28,7 @@ import { MatchesModule } from './matches/matches.module';
 import { Notification } from './notifications/entities/notification.entity';
 import { NotificationsModule } from './notifications/notifications.module';
 import { SeedModule } from './seed/seed.module';
+import { TideMonthCache } from './tides/entities/tide-month-cache.entity';
 import { TidesModule } from './tides/tides.module';
 import { PlayerProfile } from './users/entities/player-profile.entity';
 import { UserAccountAction } from './users/entities/user-account-action.entity';
@@ -67,6 +68,7 @@ import { UsersModule } from './users/users.module';
           SeasonAward,
           Announcement,
           Notification,
+          TideMonthCache,
         ],
         autoLoadEntities: true,
         synchronize: config.get<string>('TYPEORM_SYNC', 'false') === 'true',

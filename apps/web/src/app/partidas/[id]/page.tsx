@@ -40,13 +40,13 @@ import {
 import { useMatchRealtime } from "@/hooks/use-match-realtime";
 import { usePickingRedirect } from "@/hooks/use-picking-redirect";
 import { useRequireAuth } from "@/hooks/use-require-auth";
+import { useTideMonthQuery } from "@/hooks/use-tides";
 import { cn } from "@/lib/utils";
 import {
   ApiError,
   apiGetMatch,
   apiGetScoreboard,
   apiListUsers,
-  apiTidesMonth,
   apiUpdateMatch,
   type TideEvent,
 } from "@/lib/api";
@@ -98,11 +98,12 @@ export default function PartidaDetailPage() {
   const matchParts = matchQuery.data
     ? bahiaDateParts(matchQuery.data.startsAt)
     : null;
-  const tidesQuery = useQuery({
-    queryKey: ["tides-month", matchParts?.month],
-    enabled: ready && Boolean(accessToken && matchParts),
-    queryFn: () => apiTidesMonth(accessToken!, matchParts!.month),
-  });
+  const tidesQuery = useTideMonthQuery(
+    accessToken,
+    matchParts?.year ?? 0,
+    matchParts?.month,
+    ready && Boolean(matchParts),
+  );
   const matchTideDay =
     tidesQuery.data?.year === matchParts?.year
       ? tidesQuery.data?.days.find((d) => d.day === matchParts?.day)

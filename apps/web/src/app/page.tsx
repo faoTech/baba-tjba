@@ -1,7 +1,6 @@
 "use client";
 
 import { UserRole } from "@baba-tjba/shared";
-import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
@@ -10,17 +9,13 @@ import { LoadingScreen } from "@/components/loading-screen";
 import { PageHeader } from "@/components/page-header";
 import { buttonVariants } from "@/components/ui/button";
 import { useRequireAuth } from "@/hooks/use-require-auth";
+import { useTideNowQuery } from "@/hooks/use-tides";
 import { cn } from "@/lib/utils";
-import { apiTidesNow } from "@/lib/api";
 
 export default function Home() {
   const { ready, user, accessToken } = useRequireAuth();
   const isDiretoria = user?.role === UserRole.DIRETORIA;
-  const tidesQuery = useQuery({
-    queryKey: ["tides-now"],
-    enabled: ready && Boolean(accessToken),
-    queryFn: () => apiTidesNow(accessToken!),
-  });
+  const tidesQuery = useTideNowQuery(accessToken, ready);
 
   if (!ready || !user) {
     return <LoadingScreen />;

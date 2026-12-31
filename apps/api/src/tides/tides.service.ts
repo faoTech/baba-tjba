@@ -4,12 +4,14 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { TideMonthCache } from './entities/tide-month-cache.entity';
 
 const TABUA_BASE = 'https://tabuamare.api.br/api/v2';
 const HARBOR_ID = 'ba03';
 const LOCATION_LABEL = 'Praia de Piatã · Porto de Salvador';
 const TIMEZONE = 'America/Bahia';
-const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 const BABA_HOUR = 9;
 const MONTH_NAMES = [
   'Janeiro',
@@ -93,8 +95,13 @@ type TabuaResponse = {
 @Injectable()
 export class TidesService {
   private readonly cache = new Map<string, CacheEntry>();
+  private readonly inflight = new Map<string, Promise<TideMonth>>();
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    @InjectRepository(TideMonthCache)
+    private readonly cacheRepo: Repository<TideMonthCache>,
+  ) {}
 
   async getMonth(month?: number): Promise<TideMonth> {
     const now = this.nowInBahia();
@@ -174,7 +181,54 @@ export class TidesService {
       return this.withTodayFlags(cached.payload, now);
     }
 
-    const url = `${TABUA_BASE}/tabua-mare/${HARBOR_ID}/${month}/${encodeURIComponent('[1-31]')}`;
+    const pending = this.inflight.get(key);
+    if (pending) {
+      return this.withTodayFlags(await pending, now);
+    }
+
+    const task = this.resolveMonth(key, year, month, now);
+    this.inflight.set(key, task);
+    try {
+      return this.withTodayFlags(await task, now);
+    } finally {
+      this.inflight.delete(key);
+    }
+  }
+
+  private async resolveMonth(
+    key: string,
+    year: number,
+    month: number,
+    now: BahiaNow,
+  ): Promise<TideMonth> {
+    const stored = await this.readStored(year, month);
+    if (stored) {
+      this.remember(key, stored, year);
+      return stored;
+    }
+
+    try {
+      const payload = await this.fetchRemoteMonth(year, month, now);
+      this.remember(key, payload, year);
+      await this.writeStored(payload);
+      return payload;
+    } catch (error) {
+      const stale =
+        this.cache.get(key)?.payload ?? (await this.readStored(year, month));
+      if (stale) {
+        this.remember(key, stale, year);
+        return stale;
+      }
+      throw error;
+    }
+  }
+
+  private async fetchRemoteMonth(
+    year: number,
+    month: number,
+    now: BahiaNow,
+  ): Promise<TideMonth> {
+    const url = `${TABUA_BASE}/tabua-mare/${HARBOR_ID}/${month}/${encodeURIComponent('[1-31]')}?year=${year}`;
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'User-Agent': 'BabaTJBA/1.0 (uso interno do grupo)',
@@ -218,7 +272,7 @@ export class TidesService {
     }
 
     const meanLevel = Number(harbor.mean_level);
-    const payload: TideMonth = {
+    return {
       location: LOCATION_LABEL,
       harborId: harbor.id ?? HARBOR_ID,
       harborName: harbor.harbor_name,
@@ -229,12 +283,51 @@ export class TidesService {
       monthName: monthBlock.month_name || MONTH_NAMES[month - 1],
       source: 'https://tabuamare.api.br/',
       days: monthBlock.days.map((d) =>
-        this.toTideDay(d, meanLevel, harbor.year || year, monthBlock.month, now),
+        this.toTideDay(
+          d,
+          meanLevel,
+          harbor.year || year,
+          monthBlock.month,
+          now,
+        ),
       ),
     };
+  }
 
-    this.cache.set(key, { expires: Date.now() + CACHE_TTL_MS, payload });
-    return this.withTodayFlags(payload, now);
+  private remember(key: string, payload: TideMonth, year: number) {
+    this.cache.set(key, { expires: cacheExpiresAt(year), payload });
+  }
+
+  private async readStored(
+    year: number,
+    month: number,
+  ): Promise<TideMonth | null> {
+    const row = await this.cacheRepo.findOne({
+      where: { harborId: HARBOR_ID, year, month },
+    });
+    if (!row?.payload?.days?.length) return null;
+    if (row.payload.year !== year || row.payload.month !== month) return null;
+    return row.payload;
+  }
+
+  private async writeStored(payload: TideMonth): Promise<void> {
+    const existing = await this.cacheRepo.findOne({
+      where: {
+        harborId: HARBOR_ID,
+        year: payload.year,
+        month: payload.month,
+      },
+    });
+    const row =
+      existing ??
+      this.cacheRepo.create({
+        harborId: HARBOR_ID,
+        year: payload.year,
+        month: payload.month,
+      });
+    row.payload = payload;
+    row.fetchedAt = new Date();
+    await this.cacheRepo.save(row);
   }
 
   private toTideDay(
@@ -329,6 +422,10 @@ type BahiaNow = {
   hour: number;
   minute: number;
 };
+
+function cacheExpiresAt(year: number): number {
+  return Date.parse(`${year + 1}-01-01T03:00:00.000Z`);
+}
 
 function roundLevel(value: number): number {
   return Math.round(value * 100) / 100;
