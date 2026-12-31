@@ -83,6 +83,60 @@ export class PlayerProfilesService {
     return this.toPublic(profile);
   }
 
+  async lineupProfilesByUserIds(userIds: string[]): Promise<
+    Map<
+      string,
+      {
+        nickname: string | null;
+        shirtNumber: number | null;
+        baviShirtNumber: number | null;
+        positions: PlayerPosition[];
+      }
+    >
+  > {
+    const map = new Map<
+      string,
+      {
+        nickname: string | null;
+        shirtNumber: number | null;
+        baviShirtNumber: number | null;
+        positions: PlayerPosition[];
+      }
+    >();
+    if (userIds.length === 0) return map;
+
+    const [rows, users] = await Promise.all([
+      this.profilesRepo.find({
+        where: { userId: In(userIds) },
+      }),
+      this.usersRepo.find({ where: { id: In(userIds) } }),
+    ]);
+    const goleiroIds = new Set(
+      users
+        .filter((user) => user.role === UserRole.GOLEIRO)
+        .map((user) => user.id),
+    );
+    for (const id of userIds) {
+      map.set(id, {
+        nickname: null,
+        shirtNumber: null,
+        baviShirtNumber: null,
+        positions: goleiroIds.has(id) ? [PlayerPosition.GK] : [],
+      });
+    }
+    for (const row of rows) {
+      map.set(row.userId, {
+        nickname: row.nickname?.trim() ? row.nickname.trim() : null,
+        shirtNumber: row.shirtNumber,
+        baviShirtNumber: row.baviShirtNumber,
+        positions: goleiroIds.has(row.userId)
+          ? [PlayerPosition.GK]
+          : (row.positions ?? []),
+      });
+    }
+    return map;
+  }
+
   async positionsByUserIds(
     userIds: string[],
   ): Promise<Map<string, PlayerPosition[]>> {

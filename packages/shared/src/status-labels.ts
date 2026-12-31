@@ -3,8 +3,8 @@ import { MatchStatus, VotingStatus } from './enums';
 export const MATCH_STATUS_LABELS_PT: Record<MatchStatus, string> = {
   [MatchStatus.DRAFT]: 'Confirmada',
   [MatchStatus.ATTENDANCE]: 'Presença',
-  [MatchStatus.PICKING]: 'Bate de times',
-  [MatchStatus.LIVE]: 'Ao vivo',
+  [MatchStatus.PICKING]: 'Bate',
+  [MatchStatus.LIVE]: 'Em andamento',
   [MatchStatus.FINALIZED]: 'Finalizada',
   [MatchStatus.FINISHED]: 'Encerrada',
   [MatchStatus.CANCELLED]: 'Cancelada',

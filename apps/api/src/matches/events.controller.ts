@@ -23,13 +23,30 @@ import { User } from '../users/entities/user.entity';
 import { CreateMatchEventDto } from './dto/create-match-event.dto';
 import { EventsService } from './events.service';
 import type { MatchScoreboard, PublicMatchEvent } from './events.service';
+import { MatchRealtimeService } from './match-realtime.service';
+import { MatchesService } from './matches.service';
 
 @ApiTags('events')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('matches/:matchId')
 export class EventsController {
-  constructor(private readonly eventsService: EventsService) {}
+  constructor(
+    private readonly eventsService: EventsService,
+    private readonly matchesService: MatchesService,
+    private readonly realtime: MatchRealtimeService,
+  ) {}
+
+  private async broadcastScoreboard(matchId: string): Promise<MatchScoreboard> {
+    const board = await this.eventsService.scoreboard(matchId);
+    this.realtime.emit(matchId, 'scoreboard_updated', board);
+    this.realtime.emit(
+      matchId,
+      'match_updated',
+      await this.matchesService.getPublic(matchId),
+    );
+    return board;
+  }
 
   @Get('scoreboard')
   @ApiOkResponse({ description: 'Placar e eventos' })
@@ -50,12 +67,14 @@ export class EventsController {
   @Post('events')
   @Roles(UserRole.DIRETORIA)
   @ApiCreatedResponse({ description: 'Evento criado' })
-  create(
+  async create(
     @Param('matchId', ParseUUIDPipe) matchId: string,
     @CurrentUser() user: User,
     @Body() dto: CreateMatchEventDto,
   ): Promise<PublicMatchEvent> {
-    return this.eventsService.create(matchId, dto, user.id);
+    const event = await this.eventsService.create(matchId, dto, user.id);
+    await this.broadcastScoreboard(matchId);
+    return event;
   }
 
   @Delete('events/:eventId')
@@ -66,15 +85,17 @@ export class EventsController {
     @Param('eventId', ParseUUIDPipe) eventId: string,
   ): Promise<{ ok: true }> {
     await this.eventsService.remove(matchId, eventId);
+    await this.broadcastScoreboard(matchId);
     return { ok: true };
   }
 
   @Post('finish')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Finaliza partida' })
-  finish(
+  async finish(
     @Param('matchId', ParseUUIDPipe) matchId: string,
   ): Promise<MatchScoreboard> {
-    return this.eventsService.finishMatch(matchId);
+    await this.eventsService.finishMatch(matchId);
+    return this.broadcastScoreboard(matchId);
   }
 }

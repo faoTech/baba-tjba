@@ -252,7 +252,6 @@ export default function FinanceiroPage() {
     <AppShell wide>
       <PageHeader
         title="Financeiro"
-        description="Mensalidades, convidados e total recebido no mês."
       />
 
       <div className="mt-4 flex items-center justify-between gap-2">

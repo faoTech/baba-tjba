@@ -20,6 +20,7 @@ import { EventsService } from './events.service';
 import { LineupController } from './lineup.controller';
 import { LineupGateway } from './lineup.gateway';
 import { LineupService } from './lineup.service';
+import { MatchRealtimeService } from './match-realtime.service';
 import { MatchesController } from './matches.controller';
 import { MatchesService } from './matches.service';
 import { MotmController } from './motm.controller';
@@ -64,6 +65,7 @@ import { ShareService } from './share.service';
     AttendanceService,
     LineupService,
     LineupGateway,
+    MatchRealtimeService,
     EventsService,
     RatingsService,
     MotmService,
@@ -75,6 +77,7 @@ import { ShareService } from './share.service';
     AttendanceService,
     SeasonsService,
     LineupService,
+    MatchRealtimeService,
     EventsService,
     RatingsService,
     MotmService,

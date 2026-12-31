@@ -160,6 +160,20 @@ export class Match {
   })
   yellowTacticConfirmedAt!: Date | null;
 
+  @Column({
+    name: 'blue_lineup_confirmed_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  blueLineupConfirmedAt!: Date | null;
+
+  @Column({
+    name: 'yellow_lineup_confirmed_at',
+    type: 'timestamptz',
+    nullable: true,
+  })
+  yellowLineupConfirmedAt!: Date | null;
+
   @OneToMany(() => Attendance, (attendance) => attendance.match)
   attendances!: Attendance[];
 

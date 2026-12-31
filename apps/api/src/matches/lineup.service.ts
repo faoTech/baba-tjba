@@ -23,6 +23,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { randomInt } from 'crypto';
 import { Repository } from 'typeorm';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PlayerProfilesService } from '../users/player-profiles.service';
 import { User } from '../users/entities/user.entity';
 import { assertBaviTeam, requiredHeartTeam } from './bavi-rules';
@@ -34,6 +35,9 @@ import { MatchesService } from './matches.service';
 
 export type LineupAvailablePlayer = PublicAttendance & {
   positions: PlayerPosition[];
+  displayName: string;
+  shirtNumber: number | null;
+  canPick: boolean;
   /** No BaVi, único lado em que o jogador pode entrar. */
   allowedTeam?: TeamColor;
 };
@@ -47,6 +51,7 @@ export type PublicMatchPlayer = {
   slot: string | null;
   pickOrder: number;
   displayName: string;
+  shirtNumber: number | null;
   kind: 'MEMBER' | 'GUEST';
   userId: string | null;
   fitLevel: ReturnType<typeof positionFitLevel>;
@@ -66,6 +71,8 @@ export type LineupState = {
   yellowTactic: string;
   blueTacticConfirmed: boolean;
   yellowTacticConfirmed: boolean;
+  blueLineupConfirmed: boolean;
+  yellowLineupConfirmed: boolean;
   firstPickTeam: TeamColor | null;
   coinTossDone: boolean;
   playersPerSide: number;
@@ -82,6 +89,8 @@ export type LineupState = {
   blueCaptainPositions: PlayerPosition[];
   yellowCaptainPositions: PlayerPosition[];
   openSlots: OpenSlot[];
+  blueOpenSlots: OpenSlot[];
+  yellowOpenSlots: OpenSlot[];
   available: LineupAvailablePlayer[];
   blue: PublicMatchPlayer[];
   yellow: PublicMatchPlayer[];
@@ -98,16 +107,34 @@ export class LineupService {
     private readonly matchesService: MatchesService,
     private readonly attendanceService: AttendanceService,
     private readonly profilesService: PlayerProfilesService,
+    private readonly notificationsService: NotificationsService,
   ) {}
 
-  private displayName(attendance: {
-    kind: string;
-    userName: string | null;
-    guestName: string | null;
-  }): string {
-    return attendance.kind === 'GUEST'
-      ? (attendance.guestName ?? 'Convidado')
-      : (attendance.userName ?? 'Jogador');
+  private displayName(
+    attendance: {
+      kind: string;
+      userName: string | null;
+      guestName: string | null;
+    },
+    nickname?: string | null,
+  ): string {
+    if (attendance.kind === 'GUEST') {
+      return attendance.guestName ?? 'Convidado';
+    }
+    const preferred = nickname?.trim();
+    return preferred || attendance.userName || 'Jogador';
+  }
+
+  private shirtForMatch(
+    isBavi: boolean,
+    profile?: {
+      shirtNumber: number | null;
+      baviShirtNumber: number | null;
+    } | null,
+  ): number | null {
+    if (!profile) return null;
+    if (isBavi) return profile.baviShirtNumber ?? profile.shirtNumber ?? null;
+    return profile.shirtNumber ?? null;
   }
 
   private homeAwayColors(match: Match): { home: TeamColor; away: TeamColor } {
@@ -122,6 +149,45 @@ export class LineupService {
     return side === 'home'
       ? Boolean(match.blueTacticConfirmedAt)
       : Boolean(match.yellowTacticConfirmedAt);
+  }
+
+  private lineupConfirmed(match: Match, side: 'home' | 'away'): boolean {
+    return side === 'home'
+      ? Boolean(match.blueLineupConfirmedAt)
+      : Boolean(match.yellowLineupConfirmedAt);
+  }
+
+  private teamName(team: TeamColor): string {
+    if (team === TeamColor.BAHIA) return 'Bahia';
+    if (team === TeamColor.VITORIA) return 'Vitória';
+    if (team === TeamColor.YELLOW) return 'Time Amarelo';
+    return 'Time Azul';
+  }
+
+  private assertLineupEditable(
+    match: Match,
+    team: TeamColor,
+    user: User,
+  ): void {
+    if (match.status !== MatchStatus.PICKING) return;
+    const side = this.sideForTeam(match, team);
+    if (!this.lineupConfirmed(match, side)) return;
+    throw new BadRequestException(
+      user.role === UserRole.DIRETORIA
+        ? 'Reabra a lista deste time antes de alterar'
+        : 'A lista deste time já foi confirmada',
+    );
+  }
+
+  private teamStartersReady(
+    match: Match,
+    team: TeamColor,
+    picked: MatchPlayer[],
+  ): boolean {
+    const needed = starterSlotsCount(
+      this.tacticForSide(match, this.sideForTeam(match, team)),
+    );
+    return picked.filter((p) => p.team === team && p.slot).length >= needed;
   }
 
   private sideForTeam(match: Match, team: TeamColor): 'home' | 'away' {
@@ -179,8 +245,8 @@ export class LineupService {
   }
 
   /**
-   * Quem pode ser escolhido agora: titulares entre os primeiros associados
-   * elegíveis (convidados só se faltarem associados) e, depois, reservas.
+   * Quem pode ser escolhido agora: titulares de linha só entre os 20
+   * primeiros da chegada (goleiros fora dessa conta) e, depois, reservas.
    * Null quando não há limite.
    */
   private async pickableIds(
@@ -188,32 +254,21 @@ export class LineupService {
     picked: MatchPlayer[],
   ): Promise<Set<string> | null> {
     const phase = this.computePhase(match, picked);
-    if (
-      match.type === MatchType.BAVI ||
-      (phase !== 'DRAFT' && phase !== 'READY')
-    ) {
+    if (phase !== 'DRAFT' && phase !== 'READY') {
       return null;
     }
     const queue = await this.attendanceService.pickQueue(match.id);
     const pickedIds = new Set(picked.map((p) => p.attendanceId));
-    const captains = new Set([match.blueCaptainId, match.yellowCaptainId]);
-    if (phase === 'READY') {
-      return new Set(
-        [...queue.membersEligible, ...queue.guests]
-          .filter((a) => !pickedIds.has(a.id))
-          .map((a) => a.id),
-      );
+    const field = [...queue.membersEligible, ...queue.guests].filter(
+      (a) => !pickedIds.has(a.id),
+    );
+    if (match.type === MatchType.BAVI || phase === 'READY') {
+      return new Set(field.map((a) => a.id));
     }
-    const limit = match.playersPerSide * 2;
-    const pool = queue.membersEligible
-      .slice(0, limit)
-      .filter((a) => !captains.has(a.userId) && !pickedIds.has(a.id));
-    const startersLeft = limit - picked.filter((p) => p.slot).length;
     return new Set(
-      (pool.length >= startersLeft
-        ? pool
-        : [...pool, ...queue.guests.filter((g) => !pickedIds.has(g.id))]
-      ).map((a) => a.id),
+      field
+        .filter((a) => a.arrivalOrder != null && a.arrivalOrder <= 20)
+        .map((a) => a.id),
     );
   }
 
@@ -321,7 +376,8 @@ export class LineupService {
       match.yellowCaptainId,
       ...attendanceList.map((a) => a.userId),
     ].filter((id): id is string => Boolean(id));
-    const positionsMap = await this.profilesService.positionsByUserIds(userIds);
+    const profilesMap =
+      await this.profilesService.lineupProfilesByUserIds(userIds);
 
     const pickedIds = new Set(picked.map((p) => p.attendanceId));
     const isBavi = match.type === MatchType.BAVI;
@@ -334,17 +390,21 @@ export class LineupService {
           a.userRole === UserRole.GOLEIRO ||
           this.allowedTeam(match, a),
       )
-      .filter(
-        (a) =>
-          a.userRole === UserRole.GOLEIRO || !pickable || pickable.has(a.id),
-      )
-      .map((a) => ({
-        ...a,
-        positions: a.userId ? (positionsMap.get(a.userId) ?? []) : [],
-        ...(isBavi && a.userRole !== UserRole.GOLEIRO
-          ? { allowedTeam: this.allowedTeam(match, a)! }
-          : {}),
-      }));
+      .map((a) => {
+        const profile = a.userId ? profilesMap.get(a.userId) : undefined;
+        const canPick =
+          a.userRole === UserRole.GOLEIRO || !pickable || pickable.has(a.id);
+        return {
+          ...a,
+          positions: profile?.positions ?? [],
+          displayName: this.displayName(a, profile?.nickname),
+          shirtNumber: this.shirtForMatch(isBavi, profile),
+          canPick,
+          ...(isBavi && a.userRole !== UserRole.GOLEIRO
+            ? { allowedTeam: this.allowedTeam(match, a)! }
+            : {}),
+        };
+      });
 
     const { home, away } = this.homeAwayColors(match);
     const blue: PublicMatchPlayer[] = [];
@@ -353,9 +413,10 @@ export class LineupService {
     for (const row of picked) {
       const att = attendanceMap.get(row.attendanceId);
       if (!att) continue;
-      const positions = att.userId ? (positionsMap.get(att.userId) ?? []) : [];
+      const profile = att.userId ? profilesMap.get(att.userId) : undefined;
+      const positions = profile?.positions ?? [];
       const pub: PublicMatchPlayer = {
-        ...this.toPublicPlayer(row, att),
+        ...this.toPublicPlayer(row, att, isBavi, profile),
         fitLevel: row.slot ? positionFitLevel(row.slot, positions) : 'unknown',
       };
       if (row.team === home) blue.push(pub);
@@ -369,10 +430,20 @@ export class LineupService {
 
     const currentTurn = await this.resolveTurn(match, picked);
     const phase = this.computePhase(match, picked);
+    const blueOpenSlots = this.tacticConfirmed(match, 'home')
+      ? this.openSlotsForTeam(match, home, picked)
+      : [];
+    const yellowOpenSlots = this.tacticConfirmed(match, 'away')
+      ? this.openSlotsForTeam(match, away, picked)
+      : [];
     const openSlots =
-      phase === 'DRAFT'
-        ? this.openSlotsForTeam(match, currentTurn, picked)
-        : [];
+      match.type === MatchType.BAVI
+        ? currentTurn === home
+          ? blueOpenSlots
+          : yellowOpenSlots
+        : phase === 'DRAFT'
+          ? this.openSlotsForTeam(match, currentTurn, picked)
+          : [];
 
     return {
       matchId,
@@ -383,6 +454,8 @@ export class LineupService {
       yellowTactic: match.yellowTactic,
       blueTacticConfirmed: this.tacticConfirmed(match, 'home'),
       yellowTacticConfirmed: this.tacticConfirmed(match, 'away'),
+      blueLineupConfirmed: this.lineupConfirmed(match, 'home'),
+      yellowLineupConfirmed: this.lineupConfirmed(match, 'away'),
       firstPickTeam: match.firstPickTeam,
       coinTossDone: Boolean(match.firstPickTeam && match.coinTossAt),
       playersPerSide: match.playersPerSide,
@@ -407,12 +480,14 @@ export class LineupService {
         attendanceList,
       ),
       blueCaptainPositions: match.blueCaptainId
-        ? (positionsMap.get(match.blueCaptainId) ?? [])
+        ? (profilesMap.get(match.blueCaptainId)?.positions ?? [])
         : [],
       yellowCaptainPositions: match.yellowCaptainId
-        ? (positionsMap.get(match.yellowCaptainId) ?? [])
+        ? (profilesMap.get(match.yellowCaptainId)?.positions ?? [])
         : [],
       openSlots,
+      blueOpenSlots,
+      yellowOpenSlots,
       available,
       blue,
       yellow,
@@ -423,6 +498,12 @@ export class LineupService {
   private toPublicPlayer(
     row: MatchPlayer,
     attendance: PublicAttendance,
+    isBavi: boolean,
+    profile?: {
+      nickname: string | null;
+      shirtNumber: number | null;
+      baviShirtNumber: number | null;
+    },
   ): Omit<PublicMatchPlayer, 'fitLevel'> {
     return {
       id: row.id,
@@ -432,7 +513,8 @@ export class LineupService {
       isStarter: row.isStarter,
       slot: row.slot,
       pickOrder: row.pickOrder,
-      displayName: this.displayName(attendance),
+      displayName: this.displayName(attendance, profile?.nickname),
+      shirtNumber: this.shirtForMatch(isBavi, profile),
       kind: attendance.kind,
       userId: attendance.userId,
     };
@@ -467,7 +549,7 @@ export class LineupService {
     if (!match.blueCaptainId || !match.yellowCaptainId) {
       throw new BadRequestException('Defina os dois capitães antes do bate');
     }
-    if (!match.firstPickTeam) {
+    if (match.type !== MatchType.BAVI && !match.firstPickTeam) {
       throw new BadRequestException('Realize o sorteio da moeda antes do bate');
     }
     const attendance = await this.attendanceService.listByMatch(matchId);
@@ -493,6 +575,8 @@ export class LineupService {
     match.status = MatchStatus.PICKING;
     match.blueTacticConfirmedAt = null;
     match.yellowTacticConfirmedAt = null;
+    match.blueLineupConfirmedAt = null;
+    match.yellowLineupConfirmedAt = null;
     match.blueTactic = match.blueTactic || DEFAULT_TACTIC;
     match.yellowTactic = match.yellowTactic || DEFAULT_TACTIC;
     return this.matchesRepo.save(match);
@@ -504,6 +588,9 @@ export class LineupService {
     }
     const match = await this.matchesService.findById(matchId);
     this.matchesService.assertWritable(match, 'lineup');
+    if (match.type === MatchType.BAVI) {
+      throw new BadRequestException('O BaVi não usa sorteio de moeda');
+    }
     if (match.status !== MatchStatus.ATTENDANCE) {
       throw new BadRequestException(
         'Moeda só pode ser sorteada com presença aberta',
@@ -600,6 +687,7 @@ export class LineupService {
         'Sem permissão para definir tática deste time',
       );
     }
+    this.assertLineupEditable(match, team, user);
     const teamPicks = await this.playersRepo.count({
       where: { matchId, team },
     });
@@ -641,6 +729,36 @@ export class LineupService {
     return this.getState(matchId);
   }
 
+  async previewTeamTactic(
+    matchId: string,
+    team: TeamColor,
+    tactic: string,
+    user: User,
+  ): Promise<LineupState> {
+    const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'lineup');
+    if (match.status !== MatchStatus.PICKING) {
+      throw new BadRequestException(
+        'A tática só pode ser definida durante o bate de times',
+      );
+    }
+    if (!this.canPick(user, match, team)) {
+      throw new ForbiddenException(
+        'Sem permissão para definir tática deste time',
+      );
+    }
+    this.assertLineupEditable(match, team, user);
+    const side = this.sideForTeam(match, team);
+    if (this.tacticConfirmed(match, side)) {
+      throw new BadRequestException('Tática do time já foi confirmada');
+    }
+    const value = normalizeTactic(tactic?.trim() || DEFAULT_TACTIC);
+    if (side === 'home') match.blueTactic = value;
+    else match.yellowTactic = value;
+    await this.matchesRepo.save(match);
+    return this.getState(matchId);
+  }
+
   async ensurePicking(matchId: string): Promise<Match> {
     const match = await this.matchesService.findById(matchId);
     this.matchesService.assertWritable(match, 'lineup');
@@ -671,6 +789,7 @@ export class LineupService {
     if (!this.canPick(user, match, team)) {
       throw new ForbiddenException('Você não pode escolher para este time');
     }
+    this.assertLineupEditable(match, team, user);
 
     const { home, away } = this.homeAwayColors(match);
     if (team !== home && team !== away) {
@@ -688,12 +807,19 @@ export class LineupService {
       );
     }
 
-    const currentTurn = await this.resolveTurn(match, pickedRows);
-    if (team !== currentTurn) {
-      throw new BadRequestException('Não é a vez deste time');
+    const isBavi = match.type === MatchType.BAVI;
+    if (!isBavi) {
+      const currentTurn = await this.resolveTurn(match, pickedRows);
+      if (team !== currentTurn) {
+        throw new BadRequestException('Não é a vez deste time');
+      }
+    } else if (!this.tacticConfirmed(match, this.sideForTeam(match, team))) {
+      throw new BadRequestException('Confirme a tática deste time primeiro');
     }
 
-    const bench = phase === 'READY';
+    const bench = isBavi
+      ? this.teamStartersReady(match, team, pickedRows)
+      : phase === 'READY';
     if (bench) {
       slot = null;
     } else if (slot == null || slot === '') {
@@ -751,10 +877,15 @@ export class LineupService {
       throw new BadRequestException(
         bench
           ? 'Jogador não está disponível para o banco'
-          : 'Na escolha dos titulares entram só os primeiros associados da lista de chegada',
+          : 'Na escolha dos titulares entram só os 20 primeiros da lista de chegada',
       );
     }
-    if (!pickable && attendance.kind === 'GUEST' && phase === 'DRAFT') {
+    if (
+      !isBavi &&
+      !pickable &&
+      attendance.kind === 'GUEST' &&
+      phase === 'DRAFT'
+    ) {
       const queue = await this.attendanceService.pickQueue(matchId);
       const pickedSet = new Set(pickedRows.map((p) => p.attendanceId));
       const membersLeft = queue.membersEligible.filter(
@@ -796,6 +927,7 @@ export class LineupService {
     if (!this.canPick(user, match, row.team)) {
       throw new ForbiddenException('Sem permissão para desfazer esta escolha');
     }
+    this.assertLineupEditable(match, row.team, user);
 
     const { home } = this.homeAwayColors(match);
     const captainId =
@@ -868,6 +1000,7 @@ export class LineupService {
         'Sem permissão para mover o capitão deste time',
       );
     }
+    this.assertLineupEditable(match, team, user);
     const picked = await this.playersRepo.find({
       where: { matchId },
       order: { pickOrder: 'ASC' },
@@ -918,6 +1051,7 @@ export class LineupService {
         'Sem permissão para trocar posições deste time',
       );
     }
+    this.assertLineupEditable(match, team, user);
     const { home, away } = this.homeAwayColors(match);
     if (team !== home && team !== away) {
       throw new BadRequestException('Time inválido para esta partida');
@@ -969,6 +1103,125 @@ export class LineupService {
       throw new BadRequestException(
         'A partida só pode começar com todos os titulares escalados',
       );
+    }
+    if (!match.blueLineupConfirmedAt || !match.yellowLineupConfirmedAt) {
+      throw new BadRequestException(
+        'Os dois times precisam confirmar a escalação antes do jogo',
+      );
+    }
+  }
+
+  private remainingForTeam(
+    state: LineupState,
+    team: TeamColor,
+  ): LineupAvailablePlayer[] {
+    if (!state.isBavi) return state.available;
+    return state.available.filter(
+      (row) => row.userRole === UserRole.GOLEIRO || row.allowedTeam === team,
+    );
+  }
+
+  async confirmTeamLineup(
+    matchId: string,
+    team: TeamColor,
+    user: User,
+  ): Promise<LineupState> {
+    const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'lineup');
+    if (match.status !== MatchStatus.PICKING) {
+      throw new BadRequestException(
+        'A escalação só pode ser confirmada durante a montagem dos times',
+      );
+    }
+    if (!this.canPick(user, match, team)) {
+      throw new ForbiddenException(
+        'Sem permissão para confirmar a escalação deste time',
+      );
+    }
+    const picked = await this.playersRepo.find({ where: { matchId } });
+    if (!this.tacticConfirmed(match, this.sideForTeam(match, team))) {
+      throw new BadRequestException('Confirme a tática deste time primeiro');
+    }
+    if (!this.teamStartersReady(match, team, picked)) {
+      throw new BadRequestException(
+        'Complete os titulares deste time antes de confirmar',
+      );
+    }
+    const snapshot = await this.getState(matchId);
+    if (this.remainingForTeam(snapshot, team).length > 0) {
+      throw new BadRequestException(
+        'Escale todos os jogadores da presença deste time antes de confirmar',
+      );
+    }
+    const side = this.sideForTeam(match, team);
+    if (this.lineupConfirmed(match, side)) {
+      return this.getState(matchId);
+    }
+    if (side === 'home') match.blueLineupConfirmedAt = new Date();
+    else match.yellowLineupConfirmedAt = new Date();
+    await this.matchesRepo.save(match);
+    await this.notifyTeamLineup(match, team, picked);
+    return this.getState(matchId);
+  }
+
+  async reopenTeamLineup(
+    matchId: string,
+    team: TeamColor,
+    user: User,
+  ): Promise<LineupState> {
+    if (user.role !== UserRole.DIRETORIA) {
+      throw new ForbiddenException(
+        'Apenas a diretoria pode reabrir a escalação',
+      );
+    }
+    const match = await this.matchesService.findById(matchId);
+    this.matchesService.assertWritable(match, 'lineup');
+    if (match.status !== MatchStatus.PICKING) {
+      throw new BadRequestException(
+        'A escalação só pode ser reaberta antes do jogo',
+      );
+    }
+    const side = this.sideForTeam(match, team);
+    if (side === 'home') match.blueLineupConfirmedAt = null;
+    else match.yellowLineupConfirmedAt = null;
+    await this.matchesRepo.save(match);
+    return this.getState(matchId);
+  }
+
+  async notifyConfirmedLineup(matchId: string): Promise<void> {
+    const match = await this.matchesService.findById(matchId);
+    if (match.type === MatchType.BAVI) return;
+    const picked = await this.playersRepo.find({ where: { matchId } });
+    const { home, away } = this.homeAwayColors(match);
+    await this.notifyTeamLineup(match, home, picked);
+    await this.notifyTeamLineup(match, away, picked);
+  }
+
+  private async notifyTeamLineup(
+    match: Match,
+    team: TeamColor,
+    picked: MatchPlayer[],
+  ): Promise<void> {
+    const attendance = await this.attendanceService.listByMatch(match.id);
+    const byId = new Map(attendance.map((row) => [row.id, row]));
+    const tactic = this.tacticForSide(match, this.sideForTeam(match, team));
+    for (const row of picked.filter((player) => player.team === team)) {
+      const att = byId.get(row.attendanceId);
+      if (!att?.userId) continue;
+      const isBavi = match.type === MatchType.BAVI;
+      const starter = Boolean(row.slot);
+      const body = isBavi
+        ? starter
+          ? `Você foi escalado como titular para a posição ${slotLabel(row.slot!, tactic)}`
+          : `Você foi escalado para o ${this.teamName(team)}`
+        : `Você foi escalado para o ${this.teamName(team)}`;
+      await this.notificationsService.notifyUsersOnce([att.userId], {
+        title: 'Você foi escalado',
+        body,
+        linkPath: `/partidas/${match.id}/escalacao`,
+        kind: 'LINEUP_CONFIRMED',
+        dedupeKey: `lineup:${match.id}:${att.userId}`,
+      });
     }
   }
 

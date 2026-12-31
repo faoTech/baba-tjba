@@ -14,6 +14,7 @@ type AuthState = {
     user: PublicUser;
   }) => void;
   setUser: (user: PublicUser) => void;
+  setTokens: (tokens: { accessToken: string; refreshToken: string }) => void;
   clearSession: () => void;
 };
 
@@ -26,6 +27,8 @@ export const useAuthStore = create<AuthState>()(
       setSession: ({ accessToken, refreshToken, user }) =>
         set({ accessToken, refreshToken, user }),
       setUser: (user) => set({ user }),
+      setTokens: ({ accessToken, refreshToken }) =>
+        set({ accessToken, refreshToken }),
       clearSession: () =>
         set({ accessToken: null, refreshToken: null, user: null }),
     }),

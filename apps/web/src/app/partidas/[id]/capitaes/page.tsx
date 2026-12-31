@@ -2,7 +2,6 @@
 
 import { UserRole } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useMatchStepGuard } from "@/hooks/use-match-step-guard";
 import { buildMatchSteps } from "@/lib/match-steps";
@@ -12,6 +11,7 @@ import { AppShell } from "@/components/app-shell";
 import { ClubCrest, baviClub, teamName } from "@/components/bavi/bavi-teams";
 import { CoinToss } from "@/components/coin-toss";
 import { LoadingScreen } from "@/components/loading-screen";
+import { MatchBackLink } from "@/components/match-back-link";
 import { MatchStepper } from "@/components/match-stepper";
 import { PageHeader } from "@/components/page-header";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useMatchRealtime } from "@/hooks/use-match-realtime";
+import { usePickingRedirect } from "@/hooks/use-picking-redirect";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import {
   ApiError,
@@ -45,6 +47,7 @@ export default function CapitaesPage() {
   const queryClient = useQueryClient();
   const { ready, accessToken, user } = useRequireAuth();
   const isDiretoria = user?.role === UserRole.DIRETORIA;
+  useMatchRealtime(matchId, ready && Boolean(accessToken));
 
   const matchQuery = useQuery({
     queryKey: ["match", matchId],
@@ -73,7 +76,7 @@ export default function CapitaesPage() {
   const startPicking = useMutation({
     mutationFn: () => apiStartPicking(accessToken!, matchId),
     onSuccess: () => {
-      toast.success("Bate iniciado");
+      toast.success(matchQuery.data?.type === "BAVI" ? "Escalação iniciada" : "Bate iniciado");
       router.push(`/partidas/${matchId}/escalacao`);
     },
     onError: (e) =>
@@ -81,6 +84,7 @@ export default function CapitaesPage() {
   });
 
   const match = matchQuery.data;
+  usePickingRedirect(matchId, match?.status);
   const unlocked = useMatchStepGuard(matchId, match?.status, "capitaes");
 
   if (!ready) return <LoadingScreen variant="plain" />;
@@ -98,13 +102,11 @@ export default function CapitaesPage() {
       .filter((m) => m.userId !== excludeId && fitsTeam(m.userId, team))
       .map((m) => ({
         value: m.userId!,
-        label: `#${m.arrivalOrder} ${m.userName}`,
+        label: m.arrivalOrder != null ? `#${m.arrivalOrder} ${m.userName}` : (m.userName ?? "Jogador"),
       }));
 
   const base = `/partidas/${matchId}`;
-  const steps = buildMatchSteps(matchId, match?.status, "capitaes", {
-    captainsLabel: "Capitães & moeda",
-  });
+  const steps = buildMatchSteps(matchId, match?.status, "capitaes");
 
   if (!match || !unlocked) {
     return <LoadingScreen variant="plain" />;
@@ -113,10 +115,15 @@ export default function CapitaesPage() {
   if (!isDiretoria) {
     return (
       <AppShell>
-        <PageHeader title="Capitães" description="Aguardando a diretoria." />
-        <Link href={base} className="mt-4 text-sm font-bold text-baba-blue underline">
-          Voltar à partida
-        </Link>
+        <MatchBackLink href={base} label="Partida" />
+        <div className="mt-3">
+          <MatchStepper steps={steps} />
+        </div>
+        <PageHeader
+          className="mt-3"
+          title="Capitães"
+          description="Aguardando a diretoria."
+        />
       </AppShell>
     );
   }
@@ -126,37 +133,22 @@ export default function CapitaesPage() {
   const canStart =
     match?.blueCaptainId &&
     match?.yellowCaptainId &&
-    match?.coinTossDone &&
+    (isBavi || match?.coinTossDone) &&
     match?.status === "ATTENDANCE";
 
   return (
     <AppShell>
-      <Link
-        href={base}
-        className="text-sm font-bold text-baba-blue underline-offset-2 hover:underline"
-      >
-        ← Partida
-      </Link>
+      <MatchBackLink href={base} label="Partida" />
       <div className="mt-3">
         <MatchStepper steps={steps} />
       </div>
       <PageHeader
         className="mt-4"
-        title="Capitães & moeda"
-        description={
-          isBavi
-            ? "No BaVi, cada capitão precisa ter o respectivo clube como time do coração."
-            : "Escolha os capitães na lista de presença e sorteie quem começa o bate."
-        }
+        title="Capitães"
       />
       {readonlyMessage && (
         <p className="mt-3 rounded-lg bg-baba-yellow/25 px-3 py-2 text-sm font-semibold text-baba-blue-deep">
           {readonlyMessage}
-        </p>
-      )}
-      {!captainsEditable && !readonlyMessage && (
-        <p className="mt-3 rounded-lg bg-muted px-3 py-2 text-sm font-semibold">
-          Capitães e moeda só podem ser alterados com a presença aberta.
         </p>
       )}
 
@@ -165,12 +157,12 @@ export default function CapitaesPage() {
           <CardHeader>
             <CardTitle className={`flex items-center gap-2 text-sm font-extrabold uppercase ${baviClub(match?.blueTeamColor)?.text ?? "text-baba-blue"}`}>
               <ClubCrest club={match?.blueTeamColor} size={36} />
-              Capitão {teamName(match?.blueTeamColor)}
+              Capitão {baviClub(match?.blueTeamColor) ? teamName(match?.blueTeamColor) : `do ${teamName(match?.blueTeamColor)}`}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <CaptainSelect
-              label={`Capitão ${teamName(match?.blueTeamColor)}`}
+              label={`Capitão ${baviClub(match?.blueTeamColor) ? teamName(match?.blueTeamColor) : `do ${teamName(match?.blueTeamColor)}`}`}
               items={captainItems(match?.yellowCaptainId, match?.blueTeamColor)}
               value={match?.blueCaptainId ?? null}
               staleLabel={fitsTeam(match?.blueCaptainId, match?.blueTeamColor) ? undefined : `${match?.blueCaptainName ?? "Capitão"} (fora do time)`}
@@ -187,12 +179,12 @@ export default function CapitaesPage() {
           <CardHeader>
             <CardTitle className={`flex items-center gap-2 text-sm font-extrabold uppercase ${baviClub(match?.yellowTeamColor)?.text ?? "text-baba-blue"}`}>
               <ClubCrest club={match?.yellowTeamColor} size={36} />
-              Capitão {teamName(match?.yellowTeamColor)}
+              Capitão {baviClub(match?.yellowTeamColor) ? teamName(match?.yellowTeamColor) : `do ${teamName(match?.yellowTeamColor)}`}
             </CardTitle>
           </CardHeader>
           <CardContent>
             <CaptainSelect
-              label={`Capitão ${teamName(match?.yellowTeamColor)}`}
+              label={`Capitão ${baviClub(match?.yellowTeamColor) ? teamName(match?.yellowTeamColor) : `do ${teamName(match?.yellowTeamColor)}`}`}
               items={captainItems(match?.blueCaptainId, match?.yellowTeamColor)}
               value={match?.yellowCaptainId ?? null}
               staleLabel={fitsTeam(match?.yellowCaptainId, match?.yellowTeamColor) ? undefined : `${match?.yellowCaptainName ?? "Capitão"} (fora do time)`}
@@ -207,25 +199,27 @@ export default function CapitaesPage() {
         </Card>
       </div>
 
-      <div className="mt-8">
-        <CoinToss
-          blueLabel={teamName(match?.blueTeamColor, "Azul")}
-          yellowLabel={teamName(match?.yellowTeamColor, "Amarelo")}
-          winnerTeam={match?.firstPickTeam ?? null}
-          blueTeamColor={match?.blueTeamColor ?? "BLUE"}
-          yellowTeamColor={match?.yellowTeamColor ?? "YELLOW"}
-          disabled={
-            !captainsEditable ||
-            !match?.blueCaptainId ||
-            !match?.yellowCaptainId
-          }
-          onToss={async () => {
-            const state = await apiCoinToss(accessToken!, matchId);
-            void queryClient.invalidateQueries({ queryKey: ["match", matchId] });
-            return { firstPickTeam: state.firstPickTeam };
-          }}
-        />
-      </div>
+      {!isBavi && (
+        <div className="mt-8">
+          <CoinToss
+            blueLabel={teamName(match?.blueTeamColor, "Time Azul")}
+            yellowLabel={teamName(match?.yellowTeamColor, "Time Amarelo")}
+            winnerTeam={match?.firstPickTeam ?? null}
+            blueTeamColor={match?.blueTeamColor ?? "BLUE"}
+            yellowTeamColor={match?.yellowTeamColor ?? "YELLOW"}
+            disabled={
+              !captainsEditable ||
+              !match?.blueCaptainId ||
+              !match?.yellowCaptainId
+            }
+            onToss={async () => {
+              const state = await apiCoinToss(accessToken!, matchId);
+              void queryClient.invalidateQueries({ queryKey: ["match", matchId] });
+              return { firstPickTeam: state.firstPickTeam };
+            }}
+          />
+        </div>
+      )}
 
       <Button
         type="button"
@@ -233,7 +227,11 @@ export default function CapitaesPage() {
         disabled={!canStart || startPicking.isPending}
         onClick={() => startPicking.mutate()}
       >
-        {startPicking.isPending ? "Iniciando…" : "Iniciar bate de times"}
+        {startPicking.isPending
+          ? "Iniciando…"
+          : isBavi
+            ? "Iniciar escalação"
+            : "Iniciar bate de times"}
       </Button>
     </AppShell>
   );

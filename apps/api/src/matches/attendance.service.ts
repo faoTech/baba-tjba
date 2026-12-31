@@ -1,6 +1,7 @@
 import {
   GuestFeeStatus,
   MatchStatus,
+  MatchType,
   PlayerPosition,
   UserRole,
 } from '@baba-tjba/shared';
@@ -89,7 +90,7 @@ export class AttendanceService {
   }
 
   async listByMatch(matchId: string): Promise<PublicAttendance[]> {
-    await this.matchesService.findById(matchId);
+    const match = await this.matchesService.findById(matchId);
     await this.financeService.ensureGuestFeesForMatch(matchId);
     const rows = await this.attendanceRepo.find({
       where: { matchId },
@@ -106,19 +107,29 @@ export class AttendanceService {
         userIds.filter((id): id is string => Boolean(id)),
       ),
     ]);
-    // Linha por chegada, depois convidados, goleiros no fim e fora da ordem.
     const at = (row: Attendance) => new Date(row.arrivedAt).getTime();
     const isGk = (row: Attendance) => row.user?.role === UserRole.GOLEIRO;
     const rank = (row: Attendance) => (isGk(row) ? 2 : row.guestId ? 1 : 0);
+    const isBavi = match.type === MatchType.BAVI;
     let arrival = 0;
     return rows
-      .sort(
-        (a, b) =>
-          rank(a) - rank(b) || at(a) - at(b) || a.arrivalOrder - b.arrivalOrder,
-      )
+      .sort((a, b) => {
+        if (isBavi) {
+          return (
+            rank(a) - rank(b) ||
+            (a.guest?.name ?? a.user?.name ?? '').localeCompare(
+              b.guest?.name ?? b.user?.name ?? '',
+              'pt-BR',
+            )
+          );
+        }
+        return (
+          rank(a) - rank(b) || at(a) - at(b) || a.arrivalOrder - b.arrivalOrder
+        );
+      })
       .map((row) => ({
         ...this.toPublic(row, fees.get(row.id) ?? null),
-        arrivalOrder: isGk(row) ? null : ++arrival,
+        arrivalOrder: isBavi || isGk(row) ? null : ++arrival,
         heartTeam: row.userId ? (heartTeams.get(row.userId) ?? null) : null,
         positions: row.userId ? (positions.get(row.userId) ?? []) : [],
       }));

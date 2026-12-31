@@ -5,6 +5,7 @@ import { useRef, useState, type PointerEvent } from "react";
 import { ClubCrest, baviClub, teamName } from "@/components/bavi/bavi-teams";
 import type { PositionFitLevel } from "@/lib/api";
 import type { PublicMatchPlayer } from "@/lib/api";
+import { playerPitchLabel } from "@/lib/player-label";
 import { cn } from "@/lib/utils";
 
 type PitchBoardProps = {
@@ -21,7 +22,9 @@ type PitchBoardProps = {
   rearrange?: boolean;
   onMoveSlot?: (fromSlot: string, toSlot: string) => void;
   /** Posições ocupadas apenas no preview (ex.: capitão antes de confirmar). */
-  previewOccupants?: { slotId: string; displayName: string }[];
+  previewOccupants?: { slotId: string; displayName: string; shirtNumber?: number | null }[];
+  showBench?: boolean;
+  benchAlign?: "left" | "right";
 };
 
 type DragState = {
@@ -30,6 +33,46 @@ type DragState = {
   x: number;
   y: number;
 };
+
+type HalfSide = "left" | "right" | "top" | "bottom";
+
+type DualTeam = {
+  teamLabel: string;
+  teamColor: string;
+  tactic: string;
+  players: PublicMatchPlayer[];
+  accent: "blue" | "yellow";
+  benchAlign?: "left" | "right";
+};
+
+function mapHalfSlot(x: number, y: number, side: HalfSide) {
+  if (side === "left") {
+    return { x: 4 + ((100 - y) / 100) * 42, y: x };
+  }
+  if (side === "right") {
+    return { x: 96 - ((100 - y) / 100) * 42, y: 100 - x };
+  }
+  if (side === "top") {
+    return { x, y: 4 + ((100 - y) / 100) * 42 };
+  }
+  return { x, y: 96 - ((100 - y) / 100) * 42 };
+}
+
+function teamPlayersBySlot(players: PublicMatchPlayer[]) {
+  return new Map(
+    players.filter((p) => p.slot).map((p) => [p.slot as string, p]),
+  );
+}
+
+function teamChip(teamColor: string, accent: "blue" | "yellow") {
+  const club = baviClub(teamColor);
+  return (
+    club?.chip ??
+    (accent === "blue"
+      ? "bg-baba-blue text-white"
+      : "bg-baba-yellow text-baba-blue-deep")
+  );
+}
 
 function fitRing(level?: PositionFitLevel) {
   if (level === "ideal") return "ring-2 ring-green-400";
@@ -56,6 +99,8 @@ export function PitchBoard({
   rearrange,
   onMoveSlot,
   previewOccupants,
+  showBench = true,
+  benchAlign = "left",
 }: PitchBoardProps) {
   const layout = pitchLayoutForTactic(tactic);
   const bySlot = new Map(
@@ -72,6 +117,7 @@ export function PitchBoard({
         slot: ghost.slotId,
         pickOrder: 0,
         displayName: ghost.displayName,
+        shirtNumber: ghost.shirtNumber ?? null,
         kind: "MEMBER",
         fitLevel: "unknown",
       });
@@ -182,6 +228,7 @@ export function PitchBoard({
           const canDrag = Boolean(rearrange && player && onMoveSlot);
           const isDropTarget = overSlot === slot.id;
           const isDragging = drag?.fromSlot === slot.id;
+          const label = player ? playerPitchLabel(player) : "—";
           return (
             <button
               key={slot.id}
@@ -190,7 +237,7 @@ export function PitchBoard({
               onClick={() => clickable && onSlotClick?.(slot.id)}
               onPointerDown={(event) => {
                 if (canDrag && player) {
-                  beginDrag(event, slot.id, player.displayName);
+                  beginDrag(event, slot.id, playerPitchLabel(player));
                 }
               }}
               onPointerMove={moveDrag}
@@ -205,7 +252,7 @@ export function PitchBoard({
             >
               <div
                 className={cn(
-                  "flex min-h-11 min-w-[4.75rem] max-w-[5.75rem] flex-col items-center justify-center rounded-md px-1.5 py-1 text-center shadow transition",
+                  "flex min-h-11 min-w-[5.5rem] max-w-[7.25rem] flex-col items-center justify-center rounded-md px-1.5 py-1 text-center shadow transition",
                   player
                     ? cn(chip, fitRing(player.fitLevel))
                     : isSelected
@@ -220,8 +267,8 @@ export function PitchBoard({
                 <span className="text-[10px] font-bold uppercase opacity-80">
                   {slot.label}
                 </span>
-                <span className="truncate text-[11px] font-extrabold leading-tight">
-                  {player ? player.displayName.split(" ")[0] : "—"}
+                <span className="line-clamp-2 text-[11px] font-extrabold leading-tight">
+                  {label}
                 </span>
               </div>
             </button>
@@ -235,25 +282,222 @@ export function PitchBoard({
         </p>
       )}
 
-      {bench.length > 0 && (
-        <p className="text-xs font-semibold text-muted-foreground">
-          Banco: {bench.map((p) => p.displayName).join(", ")}
-        </p>
+      {showBench && bench.length > 0 && (
+        <ul
+          className={cn(
+            "space-y-1 text-xs font-semibold text-muted-foreground",
+            benchAlign === "right" ? "text-right" : "text-left",
+          )}
+        >
+          {bench.map((player) => (
+            <li key={player.id}>{playerPitchLabel(player)}</li>
+          ))}
+        </ul>
       )}
 
       {drag && (
         <div
           className={cn(
-            "pointer-events-none fixed z-50 flex min-h-11 min-w-[4.75rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-md px-1.5 py-1 text-center shadow-lg",
+            "pointer-events-none fixed z-50 flex min-h-11 min-w-[5.5rem] max-w-[7.25rem] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-md px-1.5 py-1 text-center shadow-lg",
             chip,
           )}
           style={{ left: drag.x, top: drag.y }}
         >
-          <span className="truncate text-[11px] font-extrabold leading-tight">
-            {drag.name.split(" ")[0]}
+          <span className="line-clamp-2 text-[11px] font-extrabold leading-tight">
+            {drag.name}
           </span>
         </div>
       )}
+    </div>
+  );
+}
+
+function DualHalfSlots({
+  team,
+  side,
+}: {
+  team: DualTeam;
+  side: HalfSide;
+}) {
+  const layout = pitchLayoutForTactic(team.tactic);
+  const bySlot = teamPlayersBySlot(team.players);
+  const chip = teamChip(team.teamColor, team.accent);
+
+  return (
+    <>
+      {layout.map((slot) => {
+        const player = bySlot.get(slot.id);
+        const point = mapHalfSlot(slot.x, slot.y, side);
+        const label = player ? playerPitchLabel(player) : "—";
+        return (
+          <div
+            key={`${side}-${slot.id}`}
+            className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2 p-0.5"
+            style={{ left: `${point.x}%`, top: `${point.y}%` }}
+          >
+            <div
+              className={cn(
+                "flex min-h-9 min-w-[4.1rem] max-w-[5.6rem] flex-col items-center justify-center rounded-md px-1 py-0.5 text-center shadow",
+                player
+                  ? cn(chip, fitRing(player.fitLevel))
+                  : "border border-dashed border-white/70 bg-black/25 text-white/80",
+              )}
+            >
+              <span className="text-[9px] font-bold uppercase opacity-80">
+                {slot.label}
+              </span>
+              <span className="line-clamp-2 text-[10px] font-extrabold leading-tight">
+                {label}
+              </span>
+            </div>
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+function DualTeamHeader({
+  team,
+  align,
+}: {
+  team: DualTeam;
+  align: "left" | "right";
+}) {
+  const club = baviClub(team.teamColor);
+  const chip = teamChip(team.teamColor, team.accent);
+
+  return (
+    <div
+      className={cn(
+        "flex items-center gap-2",
+        align === "right" ? "justify-end" : "justify-start",
+      )}
+    >
+      <ClubCrest club={team.teamColor} size={28} />
+      <span className={cn("rounded-md px-2 py-1 text-xs font-extrabold", chip)}>
+        {club ? team.tactic : `${teamName(team.teamColor)} · ${team.tactic}`}
+      </span>
+    </div>
+  );
+}
+
+function benchPlayers(players: PublicMatchPlayer[]) {
+  return players
+    .filter((p) => !p.slot)
+    .slice()
+    .sort((a, b) => a.pickOrder - b.pickOrder);
+}
+
+function DualBenchTable({
+  left,
+  right,
+}: {
+  left: DualTeam;
+  right: DualTeam;
+}) {
+  const leftBench = benchPlayers(left.players);
+  const rightBench = benchPlayers(right.players);
+  const rows = Math.max(leftBench.length, rightBench.length);
+  if (rows === 0) return null;
+
+  return (
+    <div className="mt-1">
+      <p className="text-center text-xs font-extrabold uppercase tracking-wide text-baba-blue">
+        Reservas
+      </p>
+      <table className="mt-2 w-full table-fixed border-collapse text-xs font-semibold text-muted-foreground">
+        <thead>
+          <tr>
+            <th className="w-1/2 pb-1 text-left font-extrabold">
+              <span
+                className={cn(
+                  "inline-block rounded-md px-2 py-1 text-xs font-extrabold",
+                  teamChip(left.teamColor, left.accent),
+                )}
+              >
+                {teamName(left.teamColor)}
+              </span>
+            </th>
+            <th className="w-1/2 pb-1 text-right font-extrabold">
+              <span
+                className={cn(
+                  "inline-block rounded-md px-2 py-1 text-xs font-extrabold",
+                  teamChip(right.teamColor, right.accent),
+                )}
+              >
+                {teamName(right.teamColor)}
+              </span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {Array.from({ length: rows }, (_, index) => (
+            <tr key={index}>
+              <td className="py-0.5 pr-3 text-left align-top">
+                {leftBench[index] ? playerPitchLabel(leftBench[index]) : ""}
+              </td>
+              <td className="py-0.5 pl-3 text-right align-top">
+                {rightBench[index] ? playerPitchLabel(rightBench[index]) : ""}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function DualPitchBoard({
+  left,
+  right,
+}: {
+  left: DualTeam;
+  right: DualTeam;
+}) {
+  const rightTeam = { ...right, benchAlign: right.benchAlign ?? "right" };
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex items-center justify-between gap-3">
+        <DualTeamHeader team={left} align="left" />
+        <DualTeamHeader team={rightTeam} align="right" />
+      </div>
+
+      <div className="relative hidden aspect-[5/3] w-full overflow-hidden rounded-xl border-4 border-white shadow-inner lg:block">
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(90deg, #1a7a3a 0%, #14632f 50%, #1a7a3a 100%)",
+          }}
+        />
+        <div className="absolute inset-[4%] rounded-sm border-2 border-white/70" />
+        <div className="absolute top-1/2 left-[4%] h-[40%] w-[16%] -translate-y-1/2 border-2 border-white/70" />
+        <div className="absolute top-1/2 right-[4%] h-[40%] w-[16%] -translate-y-1/2 border-2 border-white/70" />
+        <div className="absolute top-1/2 left-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/70" />
+        <div className="absolute top-[4%] bottom-[4%] left-1/2 border-l-2 border-white/70" />
+        <DualHalfSlots team={left} side="left" />
+        <DualHalfSlots team={rightTeam} side="right" />
+      </div>
+
+      <div className="relative aspect-[3/5] w-full overflow-hidden rounded-xl border-4 border-white shadow-inner lg:hidden">
+        <div
+          className="absolute inset-0"
+          style={{
+            background:
+              "linear-gradient(180deg, #1a7a3a 0%, #14632f 50%, #1a7a3a 100%)",
+          }}
+        />
+        <div className="absolute inset-[4%] rounded-sm border-2 border-white/70" />
+        <div className="absolute left-1/2 top-[4%] h-[16%] w-[40%] -translate-x-1/2 border-2 border-white/70" />
+        <div className="absolute bottom-[4%] left-1/2 h-[16%] w-[40%] -translate-x-1/2 border-2 border-white/70" />
+        <div className="absolute top-1/2 left-1/2 h-16 w-16 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white/70" />
+        <div className="absolute inset-x-[4%] top-1/2 border-t-2 border-white/70" />
+        <DualHalfSlots team={left} side="top" />
+        <DualHalfSlots team={rightTeam} side="bottom" />
+      </div>
+
+      <DualBenchTable left={left} right={rightTeam} />
     </div>
   );
 }

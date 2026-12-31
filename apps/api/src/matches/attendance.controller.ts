@@ -22,6 +22,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { AttendanceService } from './attendance.service';
 import type { PublicAttendance } from './attendance.service';
 import { LineupService } from './lineup.service';
+import { MatchRealtimeService } from './match-realtime.service';
 import { UpdateGuestFeeDto } from '../finance/dto/update-guest-fee.dto';
 import { FinanceService } from '../finance/finance.service';
 import type { PublicGuestFee } from '../finance/finance.service';
@@ -37,7 +38,21 @@ export class AttendanceController {
     private readonly attendanceService: AttendanceService,
     private readonly financeService: FinanceService,
     private readonly lineupService: LineupService,
+    private readonly realtime: MatchRealtimeService,
   ) {}
+
+  private async broadcastAttendance(matchId: string): Promise<void> {
+    this.realtime.emit(
+      matchId,
+      'attendance_updated',
+      await this.attendanceService.listByMatch(matchId),
+    );
+    this.realtime.emit(
+      matchId,
+      'lineup_state',
+      await this.lineupService.getState(matchId),
+    );
+  }
 
   @Get()
   @ApiOkResponse({ description: 'Lista de presença por ordem de chegada' })
@@ -64,6 +79,7 @@ export class AttendanceController {
   ): Promise<PublicAttendance> {
     const row = await this.attendanceService.addMember(matchId, dto.userId);
     await this.lineupService.assignLateArrival(matchId, row.id);
+    await this.broadcastAttendance(matchId);
     return row;
   }
 
@@ -76,27 +92,36 @@ export class AttendanceController {
   ): Promise<PublicAttendance> {
     const row = await this.attendanceService.addGuest(matchId, dto);
     await this.lineupService.assignLateArrival(matchId, row.id);
+    await this.broadcastAttendance(matchId);
     return row;
   }
 
   @Post('refresh-eligibility')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Recalcula elegibilidade pela mensalidade' })
-  refresh(
+  async refresh(
     @Param('matchId', ParseUUIDPipe) matchId: string,
   ): Promise<PublicAttendance[]> {
-    return this.attendanceService.refreshEligibility(matchId);
+    const rows = await this.attendanceService.refreshEligibility(matchId);
+    await this.broadcastAttendance(matchId);
+    return rows;
   }
 
   @Patch(':attendanceId/guest-fee')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Atualiza taxa do convidado' })
-  updateGuestFee(
+  async updateGuestFee(
     @Param('matchId', ParseUUIDPipe) matchId: string,
     @Param('attendanceId', ParseUUIDPipe) attendanceId: string,
     @Body() dto: UpdateGuestFeeDto,
   ): Promise<PublicGuestFee> {
-    return this.financeService.updateGuestFee(matchId, attendanceId, dto);
+    const fee = await this.financeService.updateGuestFee(
+      matchId,
+      attendanceId,
+      dto,
+    );
+    await this.broadcastAttendance(matchId);
+    return fee;
   }
 
   @Delete(':attendanceId')
@@ -107,6 +132,7 @@ export class AttendanceController {
     @Param('attendanceId', ParseUUIDPipe) attendanceId: string,
   ): Promise<{ ok: true }> {
     await this.attendanceService.remove(matchId, attendanceId);
+    await this.broadcastAttendance(matchId);
     return { ok: true };
   }
 }

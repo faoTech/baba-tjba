@@ -26,6 +26,7 @@ import { UpdateMatchDto } from './dto/update-match.dto';
 import { MatchesService } from './matches.service';
 import type { PublicMatch } from './matches.service';
 import { LineupService } from './lineup.service';
+import { MatchRealtimeService } from './match-realtime.service';
 import { ShareService } from './share.service';
 
 @ApiTags('matches')
@@ -38,7 +39,17 @@ export class MatchesController {
     private readonly shareService: ShareService,
     private readonly lineupService: LineupService,
     private readonly attendanceService: AttendanceService,
+    private readonly realtime: MatchRealtimeService,
   ) {}
+
+  private async broadcastMatch(id: string, match: PublicMatch): Promise<void> {
+    this.realtime.emit(id, 'match_updated', match);
+    this.realtime.emit(
+      id,
+      'lineup_state',
+      await this.lineupService.getState(id),
+    );
+  }
 
   @Get()
   @ApiOkResponse({ description: 'Lista de partidas' })
@@ -86,6 +97,14 @@ export class MatchesController {
       const added = dto.goalkeeperIds.filter((userId) => !previous.has(userId));
       await this.attendanceService.ensureDesignatedGoalkeepers(id, added);
     }
+    await this.broadcastMatch(id, match);
+    if (dto.goalkeeperIds) {
+      this.realtime.emit(
+        id,
+        'attendance_updated',
+        await this.attendanceService.listByMatch(id),
+      );
+    }
     return match;
   }
 
@@ -100,6 +119,12 @@ export class MatchesController {
       MatchStatus.ATTENDANCE,
     );
     await this.attendanceService.ensureDesignatedGoalkeepers(id);
+    await this.broadcastMatch(id, match);
+    this.realtime.emit(
+      id,
+      'attendance_updated',
+      await this.attendanceService.listByMatch(id),
+    );
     return match;
   }
 
@@ -110,7 +135,9 @@ export class MatchesController {
     @Param('id', ParseUUIDPipe) id: string,
   ): Promise<PublicMatch> {
     await this.lineupService.prepareStartPicking(id);
-    return this.matchesService.getPublic(id);
+    const match = await this.matchesService.getPublic(id);
+    await this.broadcastMatch(id, match);
+    return match;
   }
 
   @Post(':id/go-live')
@@ -118,20 +145,27 @@ export class MatchesController {
   @ApiOkResponse({ description: 'Confirma escalação e inicia jogo (LIVE)' })
   async goLive(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
     await this.lineupService.assertStartersReady(id);
-    return this.matchesService.setStatus(id, MatchStatus.LIVE);
+    const match = await this.matchesService.setStatus(id, MatchStatus.LIVE);
+    await this.lineupService.notifyConfirmedLineup(id);
+    await this.broadcastMatch(id, match);
+    return match;
   }
 
   @Post(':id/close')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Encerra partida finalizada' })
-  close(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
-    return this.matchesService.closeMatch(id);
+  async close(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
+    const match = await this.matchesService.closeMatch(id);
+    await this.broadcastMatch(id, match);
+    return match;
   }
 
   @Post(':id/reopen')
   @Roles(UserRole.DIRETORIA)
   @ApiOkResponse({ description: 'Reabre partida encerrada para correção' })
-  reopen(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
-    return this.matchesService.reopenMatch(id);
+  async reopen(@Param('id', ParseUUIDPipe) id: string): Promise<PublicMatch> {
+    const match = await this.matchesService.reopenMatch(id);
+    await this.broadcastMatch(id, match);
+    return match;
   }
 }

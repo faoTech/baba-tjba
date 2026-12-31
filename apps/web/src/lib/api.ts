@@ -192,11 +192,57 @@ async function parseError(res: Response): Promise<string> {
   return `Erro HTTP ${res.status}`;
 }
 
+let refreshInFlight: Promise<string | null> | null = null;
+
+function accessTokenExpired(token: string, skewMs = 15_000): boolean {
+  try {
+    const raw = token.split(".")[1] ?? "";
+    const padded =
+      raw.replace(/-/g, "+").replace(/_/g, "/") +
+      "===".slice((raw.length + 3) % 4);
+    const payload = JSON.parse(atob(padded)) as {
+      exp?: number;
+    };
+    if (!payload.exp) return false;
+    return payload.exp * 1000 <= Date.now() + skewMs;
+  } catch {
+    return false;
+  }
+}
+
+export async function refreshAccessToken(): Promise<string | null> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = (async () => {
+    const { useAuthStore } = await import("@/stores/auth-store");
+    const refreshToken = useAuthStore.getState().refreshToken;
+    if (!refreshToken) return null;
+    try {
+      const next = await apiRefresh(refreshToken);
+      useAuthStore.getState().setTokens(next);
+      return next.accessToken;
+    } catch {
+      useAuthStore.getState().clearSession();
+      return null;
+    }
+  })().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+export async function ensureAccessToken(): Promise<string | null> {
+  const { useAuthStore } = await import("@/stores/auth-store");
+  const current = useAuthStore.getState().accessToken;
+  if (!current) return null;
+  if (!accessTokenExpired(current)) return current;
+  return refreshAccessToken();
+}
+
 async function request<T>(
   path: string,
-  options: RequestInit & { token?: string } = {},
+  options: RequestInit & { token?: string; retried?: boolean } = {},
 ): Promise<T> {
-  const { token, headers, ...rest } = options;
+  const { token, headers, retried, ...rest } = options;
   const res = await fetch(`${API_URL}${path}`, {
     ...rest,
     headers: {
@@ -205,6 +251,19 @@ async function request<T>(
       ...headers,
     },
   });
+
+  if (
+    res.status === 401 &&
+    token &&
+    !retried &&
+    path !== "/auth/refresh" &&
+    path !== "/auth/login"
+  ) {
+    const nextToken = await refreshAccessToken();
+    if (nextToken) {
+      return request<T>(path, { ...options, token: nextToken, retried: true });
+    }
+  }
 
   if (!res.ok) {
     throw new ApiError(await parseError(res), res.status);
@@ -516,6 +575,8 @@ export type PublicAttendance = {
   kind: "MEMBER" | "GUEST";
   userId: string | null;
   userName: string | null;
+  displayName?: string;
+  shirtNumber?: number | null;
   userRole: string | null;
   guestId: string | null;
   guestName: string | null;
@@ -678,6 +739,7 @@ export type PublicMatchPlayer = {
   slot: string | null;
   pickOrder: number;
   displayName: string;
+  shirtNumber?: number | null;
   kind: "MEMBER" | "GUEST";
   userId?: string | null;
   fitLevel?: PositionFitLevel;
@@ -685,6 +747,7 @@ export type PublicMatchPlayer = {
 
 export type LineupAvailablePlayer = PublicAttendance & {
   positions: string[];
+  canPick?: boolean;
   allowedTeam?: string;
 };
 
@@ -697,6 +760,8 @@ export type LineupState = {
   yellowTactic: string;
   blueTacticConfirmed: boolean;
   yellowTacticConfirmed: boolean;
+  blueLineupConfirmed?: boolean;
+  yellowLineupConfirmed?: boolean;
   firstPickTeam: string | null;
   coinTossDone: boolean;
   playersPerSide: number;
@@ -713,6 +778,8 @@ export type LineupState = {
   blueCaptainPositions?: string[];
   yellowCaptainPositions?: string[];
   openSlots: { slotId: string; label: string }[];
+  blueOpenSlots?: { slotId: string; label: string }[];
+  yellowOpenSlots?: { slotId: string; label: string }[];
   available: LineupAvailablePlayer[];
   blue: PublicMatchPlayer[];
   yellow: PublicMatchPlayer[];
@@ -736,12 +803,48 @@ export async function apiCoinToss(
   });
 }
 
+export async function apiConfirmTeamLineup(
+  token: string,
+  matchId: string,
+  team: string,
+): Promise<LineupState> {
+  return request(`/matches/${matchId}/lineup/confirm-team`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ team }),
+  });
+}
+
+export async function apiReopenTeamLineup(
+  token: string,
+  matchId: string,
+  team: string,
+): Promise<LineupState> {
+  return request(`/matches/${matchId}/lineup/reopen-team`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ team }),
+  });
+}
+
 export async function apiConfirmTeamTactic(
   token: string,
   matchId: string,
   body: { team: string; tactic: string },
 ): Promise<LineupState> {
   return request(`/matches/${matchId}/lineup/team-tactic`, {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function apiPreviewTeamTactic(
+  token: string,
+  matchId: string,
+  body: { team: string; tactic: string },
+): Promise<LineupState> {
+  return request(`/matches/${matchId}/lineup/team-tactic-preview`, {
     method: "POST",
     token,
     body: JSON.stringify(body),
@@ -927,8 +1030,10 @@ export async function apiGetLineupPlayers(
   return request(`/matches/${matchId}/lineup`, { token });
 }
 
+export type BaviSeason = number | "all";
+
 export type BaviStandings = {
-  year: number;
+  year: number | null;
   bahiaWins: number;
   vitoriaWins: number;
   bahiaGoals: number;
@@ -937,6 +1042,7 @@ export type BaviStandings = {
   editions: Array<{
     id: string;
     matchId: string;
+    year: number | null;
     bahiaScore: number;
     vitoriaScore: number;
     winner: "BAHIA" | "VITORIA" | null;
@@ -945,6 +1051,91 @@ export type BaviStandings = {
     startsAt: string | null;
     matchStatus: string | null;
   }>;
+};
+
+export type BaviClubStats = {
+  club: "BAHIA" | "VITORIA";
+  matches: number;
+  wins: number;
+  draws: number;
+  losses: number;
+  goalsFor: number;
+  goalsAgainst: number;
+  goalDifference: number;
+  goalsPerMatch: number;
+  cleanSheets: number;
+  yellowCards: number;
+  redCards: number;
+  blueCards: number;
+  longestWinStreak: number;
+  biggestWin: {
+    matchId: string;
+    editionNumber: number;
+    goalsFor: number;
+    goalsAgainst: number;
+  } | null;
+};
+
+export type BaviPlayerStat = {
+  key: string;
+  userId: string | null;
+  name: string;
+  isGuest: boolean;
+  value: number;
+};
+
+export type BaviPlayerCards = {
+  key: string;
+  userId: string | null;
+  name: string;
+  isGuest: boolean;
+  yellow: number;
+  red: number;
+  blue: number;
+  total: number;
+};
+
+export type BaviStats = {
+  year: number | null;
+  matches: number;
+  bahia: BaviClubStats;
+  vitoria: BaviClubStats;
+  scorers: BaviPlayerStat[];
+  assists: BaviPlayerStat[];
+  cards: BaviPlayerCards[];
+  motm: BaviPlayerStat[];
+  craques: BaviPlayerStat[];
+  captains: BaviPlayerStat[];
+  appearances: BaviPlayerStat[];
+  editions: Array<{
+    matchId: string;
+    year: number | null;
+    editionNumber: number;
+    matchTitle: string | null;
+    startsAt: string | null;
+    bahiaScore: number;
+    vitoriaScore: number;
+    winner: "BAHIA" | "VITORIA" | null;
+    goals: Array<{
+      playerName: string;
+      assistName: string | null;
+      team: "BAHIA" | "VITORIA";
+      minute: number | null;
+    }>;
+  }>;
+  highlights: {
+    topScorer: BaviPlayerStat | null;
+    topCards: BaviPlayerCards | null;
+    craques: BaviPlayerStat[];
+    biggestPlacar: {
+      matchId: string;
+      year: number | null;
+      editionNumber: number;
+      bahiaScore: number;
+      vitoriaScore: number;
+      winner: "BAHIA" | "VITORIA" | null;
+    } | null;
+  };
 };
 
 export type SeasonAward = {
@@ -992,10 +1183,18 @@ export async function apiRankingYears(token: string): Promise<number[]> {
 
 export async function apiBaviStandings(
   token: string,
-  year?: number,
+  year?: BaviSeason,
 ): Promise<BaviStandings> {
   const qs = year ? `?year=${year}` : "";
   return request(`/bavi/standings${qs}`, { token });
+}
+
+export async function apiBaviStats(
+  token: string,
+  year?: BaviSeason,
+): Promise<BaviStats> {
+  const qs = year ? `?year=${year}` : "";
+  return request(`/bavi/stats${qs}`, { token });
 }
 
 export async function apiBaviSync(

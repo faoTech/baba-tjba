@@ -275,7 +275,6 @@ export default function UsuariosPage() {
     <AppShell wide>
       <PageHeader
         title="Usuários"
-        description="Cadastre o nome, o telefone e o perfil. Depois copie o link e o PIN para enviar."
       />
 
       <Card className="mt-6 border-2 border-baba-blue/15">

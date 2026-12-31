@@ -17,7 +17,9 @@ declare module "socket.io-client" {
   }
 
   export interface SocketOptions {
-    auth?: Record<string, unknown>;
+    auth?:
+      | Record<string, unknown>
+      | ((cb: (data: Record<string, unknown>) => void) => void);
     transports?: string[];
     autoConnect?: boolean;
     [key: string]: unknown;

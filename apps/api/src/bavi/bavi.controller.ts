@@ -30,7 +30,21 @@ export class BaviController {
   @ApiQuery({ name: 'year', required: false })
   @ApiOkResponse({ description: 'Time grande / edições BaVi do ano' })
   standings(@Query('year') year?: string) {
-    return this.baviService.standings(year ? Number(year) : undefined);
+    return this.baviService.standings(this.parseYear(year));
+  }
+
+  @Get('stats')
+  @ApiQuery({ name: 'year', required: false })
+  @ApiOkResponse({ description: 'Estatísticas dos BaVis finalizados do ano' })
+  stats(@Query('year') year?: string) {
+    return this.baviService.stats(this.parseYear(year));
+  }
+
+  private parseYear(year?: string): number | 'all' | undefined {
+    if (!year) return undefined;
+    if (year === 'all') return 'all';
+    const parsed = Number(year);
+    return Number.isFinite(parsed) ? parsed : undefined;
   }
 
   @Post('sync/:matchId')

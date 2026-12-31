@@ -6,6 +6,7 @@ import {
   ConnectedSocket,
   MessageBody,
   OnGatewayConnection,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -14,6 +15,7 @@ import { Server, Socket } from 'socket.io';
 import { UsersService } from '../users/users.service';
 import { User } from '../users/entities/user.entity';
 import { LineupService } from './lineup.service';
+import { MatchRealtimeService } from './match-realtime.service';
 
 type AuthedSocket = Socket & { data: { user?: User } };
 
@@ -24,7 +26,7 @@ type AuthedSocket = Socket & { data: { user?: User } };
     credentials: true,
   },
 })
-export class LineupGateway implements OnGatewayConnection {
+export class LineupGateway implements OnGatewayConnection, OnGatewayInit {
   private readonly logger = new Logger(LineupGateway.name);
 
   @WebSocketServer()
@@ -35,7 +37,12 @@ export class LineupGateway implements OnGatewayConnection {
     private readonly config: ConfigService,
     private readonly usersService: UsersService,
     private readonly lineupService: LineupService,
+    private readonly realtime: MatchRealtimeService,
   ) {}
+
+  afterInit(server: Server): void {
+    this.realtime.setServer(server);
+  }
 
   async handleConnection(client: AuthedSocket): Promise<void> {
     try {
@@ -62,7 +69,7 @@ export class LineupGateway implements OnGatewayConnection {
         client.disconnect();
         return;
       }
-      client.data.user = user;
+      (client.data as { user?: User }).user = user;
     } catch {
       client.emit('error', { message: 'Token inválido' });
       client.disconnect();
@@ -70,14 +77,20 @@ export class LineupGateway implements OnGatewayConnection {
   }
 
   private room(matchId: string): string {
-    return `match:${matchId}`;
+    return this.realtime.room(matchId);
   }
 
-  private requireUser(client: AuthedSocket): User {
-    if (!client.data.user) {
-      throw new Error('Não autenticado');
+  private async requireUser(client: AuthedSocket): Promise<User> {
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const user = (client.data as { user?: User }).user;
+      if (user) return user;
+      await new Promise((resolve) => setTimeout(resolve, 50));
     }
-    return client.data.user;
+    throw new Error('Não autenticado');
+  }
+
+  private broadcastLineup(matchId: string, state: unknown): void {
+    this.server.to(this.room(matchId)).emit('lineup_state', state);
   }
 
   @SubscribeMessage('join_match')
@@ -86,7 +99,7 @@ export class LineupGateway implements OnGatewayConnection {
     @MessageBody() body: { matchId: string },
   ) {
     try {
-      this.requireUser(client);
+      await this.requireUser(client);
       const matchId = body?.matchId;
       if (!matchId) {
         return { event: 'error', data: { message: 'matchId obrigatório' } };
@@ -115,7 +128,7 @@ export class LineupGateway implements OnGatewayConnection {
     },
   ) {
     try {
-      const user = this.requireUser(client);
+      const user = await this.requireUser(client);
       const state = await this.lineupService.pickPlayer(
         body.matchId,
         body.attendanceId,
@@ -123,7 +136,7 @@ export class LineupGateway implements OnGatewayConnection {
         user,
         body.slot,
       );
-      this.server.to(this.room(body.matchId)).emit('lineup_state', state);
+      this.broadcastLineup(body.matchId, state);
       this.server.to(this.room(body.matchId)).emit('player_picked', {
         attendanceId: body.attendanceId,
         team: body.team,
@@ -144,14 +157,14 @@ export class LineupGateway implements OnGatewayConnection {
     @MessageBody() body: { matchId: string; team: TeamColor; slot: string },
   ) {
     try {
-      const user = this.requireUser(client);
+      const user = await this.requireUser(client);
       const state = await this.lineupService.moveCaptain(
         body.matchId,
         body.team,
         body.slot,
         user,
       );
-      this.server.to(this.room(body.matchId)).emit('lineup_state', state);
+      this.broadcastLineup(body.matchId, state);
       return { event: 'lineup_state', data: state };
     } catch (error) {
       const message =
@@ -174,7 +187,7 @@ export class LineupGateway implements OnGatewayConnection {
     },
   ) {
     try {
-      const user = this.requireUser(client);
+      const user = await this.requireUser(client);
       const state = await this.lineupService.moveSlot(
         body.matchId,
         body.team,
@@ -182,7 +195,7 @@ export class LineupGateway implements OnGatewayConnection {
         body.toSlot,
         user,
       );
-      this.server.to(this.room(body.matchId)).emit('lineup_state', state);
+      this.broadcastLineup(body.matchId, state);
       return { event: 'lineup_state', data: state };
     } catch (error) {
       const message =
@@ -199,17 +212,18 @@ export class LineupGateway implements OnGatewayConnection {
     @MessageBody() body: { matchId: string; attendanceId: string },
   ) {
     try {
-      const user = this.requireUser(client);
+      const user = await this.requireUser(client);
       const state = await this.lineupService.unpickPlayer(
         body.matchId,
         body.attendanceId,
         user,
       );
-      this.server.to(this.room(body.matchId)).emit('lineup_state', state);
+      this.broadcastLineup(body.matchId, state);
       return { event: 'lineup_state', data: state };
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Falha ao desfazer escolha';
+      this.logger.warn(message);
       client.emit('error', { message });
       return { event: 'error', data: { message } };
     }
@@ -221,14 +235,14 @@ export class LineupGateway implements OnGatewayConnection {
     @MessageBody() body: { matchId: string; team: TeamColor; tactic: string },
   ) {
     try {
-      const user = this.requireUser(client);
+      const user = await this.requireUser(client);
       const state = await this.lineupService.confirmTeamTactic(
         body.matchId,
         body.team,
         body.tactic,
         user,
       );
-      this.server.to(this.room(body.matchId)).emit('lineup_state', state);
+      this.broadcastLineup(body.matchId, state);
       this.server.to(this.room(body.matchId)).emit('tactic_changed', {
         team: body.team,
         tactic: body.tactic,
@@ -237,6 +251,7 @@ export class LineupGateway implements OnGatewayConnection {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Falha ao alterar tática';
+      this.logger.warn(message);
       client.emit('error', { message });
       return { event: 'error', data: { message } };
     }
@@ -248,13 +263,13 @@ export class LineupGateway implements OnGatewayConnection {
     @MessageBody() body: { matchId: string; tactic: string },
   ) {
     try {
-      const user = this.requireUser(client);
+      const user = await this.requireUser(client);
       const state = await this.lineupService.setTactic(
         body.matchId,
         body.tactic,
         user,
       );
-      this.server.to(this.room(body.matchId)).emit('lineup_state', state);
+      this.broadcastLineup(body.matchId, state);
       this.server
         .to(this.room(body.matchId))
         .emit('tactic_changed', { tactic: state.tactic });
@@ -262,6 +277,7 @@ export class LineupGateway implements OnGatewayConnection {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : 'Falha ao alterar tática';
+      this.logger.warn(message);
       client.emit('error', { message });
       return { event: 'error', data: { message } };
     }

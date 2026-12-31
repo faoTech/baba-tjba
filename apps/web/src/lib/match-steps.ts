@@ -1,4 +1,9 @@
-export type MatchStepId = "presenca" | "capitaes" | "bate" | "jogo";
+export type MatchStepId =
+  | "informacao"
+  | "presenca"
+  | "capitaes"
+  | "bate"
+  | "jogo";
 
 const OPEN_STATUSES = new Set([
   "ATTENDANCE",
@@ -12,7 +17,7 @@ export function matchStepUnlocked(
   status: string | null | undefined,
   step: MatchStepId,
 ): boolean {
-  if (step === "presenca") return true;
+  if (step === "informacao" || step === "presenca") return true;
   if (!status || status === "CANCELLED") return false;
   if (step === "capitaes") return OPEN_STATUSES.has(status);
   if (step === "bate") {
@@ -52,11 +57,11 @@ export function buildMatchSteps(
   matchId: string,
   status: string | null | undefined,
   active: MatchStepId,
-  options?: { captainsLabel?: string },
 ) {
   const base = `/partidas/${matchId}`;
   const afterPicking =
     status === "LIVE" || status === "FINALIZED" || status === "FINISHED";
+  const presenceOpen = Boolean(status && status !== "DRAFT");
   const items: {
     id: MatchStepId;
     label: string;
@@ -64,14 +69,20 @@ export function buildMatchSteps(
     done: boolean;
   }[] = [
     {
+      id: "informacao",
+      label: "Geral",
+      href: base,
+      done: true,
+    },
+    {
       id: "presenca",
       label: "Presença",
-      href: base,
-      done: Boolean(status && status !== "DRAFT"),
+      href: `${base}/presenca`,
+      done: presenceOpen,
     },
     {
       id: "capitaes",
-      label: options?.captainsLabel ?? "Capitães",
+      label: "Capitães",
       href: `${base}/capitaes`,
       done: status === "PICKING" || afterPicking,
     },

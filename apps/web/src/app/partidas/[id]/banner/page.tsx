@@ -4,18 +4,19 @@ import { DEFAULT_BANNER_MESSAGE } from "@baba-tjba/shared";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toBlob, toPng } from "html-to-image";
 import {
-  ChevronLeft,
   Copy,
   Download,
   LoaderCircle,
   Share2,
 } from "lucide-react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import toast from "react-hot-toast";
 import { AppShell } from "@/components/app-shell";
+import { MatchBackLink } from "@/components/match-back-link";
 import { BaviMatchup, isBaviMatchup } from "@/components/bavi/bavi-teams";
+import { useMatchRealtime } from "@/hooks/use-match-realtime";
+import { usePickingRedirect } from "@/hooks/use-picking-redirect";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { ApiError, apiSharePayload, apiUpdateMatch } from "@/lib/api";
 import {
@@ -101,6 +102,8 @@ export default function BannerPage() {
     enabled: ready && Boolean(accessToken),
     queryFn: () => apiSharePayload(accessToken!, matchId),
   });
+  useMatchRealtime(matchId, ready && Boolean(accessToken));
+  usePickingRedirect(matchId, shareQuery.data?.status);
 
   useEffect(() => {
     if (shareQuery.data?.bannerMessage) {
@@ -249,13 +252,7 @@ export default function BannerPage() {
 
   return (
     <AppShell>
-      <Link
-        href={`/partidas/${matchId}`}
-        className="inline-flex cursor-pointer items-center gap-1 text-sm font-bold text-[var(--baba-blue)] underline-offset-2 hover:underline"
-      >
-        <ChevronLeft className="size-4" />
-        Partida
-      </Link>
+      <MatchBackLink href={`/partidas/${matchId}`} label="Partida" />
 
       <h1 className="mt-3 font-[family-name:var(--font-display)] text-3xl font-extrabold text-[var(--baba-blue)]">
         Banner WhatsApp

@@ -2,7 +2,9 @@
 
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
+import { useState } from "react";
 import { AppShell } from "@/components/app-shell";
+import { BaviStatsSheet } from "@/components/bavi/bavi-stats-sheet";
 import {
   BAVI_CLUBS,
   BaviMatchup,
@@ -13,8 +15,20 @@ import { CreateMatchSheet } from "@/components/create-match-sheet";
 import { EmptyState } from "@/components/empty-state";
 import { LoadingScreen } from "@/components/loading-screen";
 import { PageHeader } from "@/components/page-header";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useRequireAuth } from "@/hooks/use-require-auth";
-import { apiBaviStandings } from "@/lib/api";
+import {
+  apiBaviStandings,
+  apiBaviStats,
+  apiRankingYears,
+  type BaviSeason,
+} from "@/lib/api";
 import { canCreateMatch } from "@/lib/nav-config";
 
 function formatStartsAt(iso: string | null) {
@@ -56,12 +70,26 @@ function ResultSide({ club, winner }: { club: BaviClub; winner: BaviClub | null 
 
 export default function BaviPage() {
   const { ready, accessToken, user } = useRequireAuth();
-  const year = new Date().getFullYear();
+  const [year, setYear] = useState<BaviSeason>(() => new Date().getFullYear());
+  const [statsOpen, setStatsOpen] = useState(false);
+  const enabled = ready && Boolean(accessToken);
+
+  const yearsQuery = useQuery({
+    queryKey: ["ranking-years"],
+    enabled,
+    queryFn: () => apiRankingYears(accessToken!),
+  });
 
   const standingsQuery = useQuery({
     queryKey: ["bavi", year],
-    enabled: ready && Boolean(accessToken),
+    enabled,
     queryFn: () => apiBaviStandings(accessToken!, year),
+  });
+
+  const statsQuery = useQuery({
+    queryKey: ["bavi-stats", year],
+    enabled,
+    queryFn: () => apiBaviStats(accessToken!, year),
   });
 
   if (!ready) {
@@ -70,23 +98,78 @@ export default function BaviPage() {
 
   const standings = standingsQuery.data;
   const editions = standings?.editions ?? [];
-  const leader = standings?.leader;
+  const years = [
+    { value: "all", label: "Todos" },
+    ...(yearsQuery.data ?? (typeof year === "number" ? [year] : [])).map(
+      (y) => ({
+        value: String(y),
+        label: String(y),
+      }),
+    ),
+  ];
+  const periodLabel = year === "all" ? "BaVi global" : `BaVi ${year}`;
 
   return (
     <AppShell>
       <PageHeader
-        title={`BaVi ${year}`}
-        description="Histórico dos BaVis e placar geral do ano."
+        title={periodLabel}
         className="items-center"
-        actions={canCreateMatch(user) ? <CreateMatchSheet variant="header" baviOnly /> : undefined}
+        actions={
+          <div className="flex items-center gap-2">
+            <Select
+              items={years}
+              value={String(year)}
+              onValueChange={(value) => {
+                if (value === "all") setYear("all");
+                else if (typeof value === "string") setYear(Number(value));
+              }}
+            >
+              <SelectTrigger
+                aria-label="Temporada"
+                className="min-h-10 bg-white font-extrabold text-baba-blue"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false}>
+                {years.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {canCreateMatch(user) ? (
+              <CreateMatchSheet variant="header" baviOnly />
+            ) : null}
+          </div>
+        }
       />
 
-      <BaviMatchup
-        className="mt-6"
-        left={{ club: "BAHIA", detail: <Tally wins={standings?.bahiaWins ?? 0} goals={standings?.bahiaGoals ?? 0} /> }}
-        right={{ club: "VITORIA", detail: <Tally wins={standings?.vitoriaWins ?? 0} goals={standings?.vitoriaGoals ?? 0} /> }}
-        label={`Time grande: ${leader ? BAVI_CLUBS[leader].name : "Empate / a definir"}`}
-      />
+      <button
+        type="button"
+        className="mt-6 block w-full rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-baba-blue"
+        onClick={() => setStatsOpen(true)}
+        aria-label={
+          year === "all"
+            ? "Ver estatísticas globais do BaVi"
+            : `Ver estatísticas do BaVi ${year}`
+        }
+      >
+        <BaviMatchup
+          left={{ club: "BAHIA", detail: <Tally wins={standings?.bahiaWins ?? 0} goals={standings?.bahiaGoals ?? 0} /> }}
+          right={{ club: "VITORIA", detail: <Tally wins={standings?.vitoriaWins ?? 0} goals={standings?.vitoriaGoals ?? 0} /> }}
+          label={`Placar geral`}
+        />
+      </button>
+
+      <p className="mt-4">
+        <Link
+          href="/bavi/geral"
+          className="text-sm font-extrabold text-baba-blue underline-offset-2 hover:underline"
+        >
+          Ver dados gerais de todos os anos
+        </Link>
+      </p>
 
       <section className="mt-6">
         <h2 className="text-sm font-extrabold uppercase tracking-wide text-baba-blue">
@@ -115,6 +198,7 @@ export default function BaviPage() {
                   </div>
                   <div className="p-3 text-center">
                     <p className="text-sm font-extrabold text-baba-ink">
+                      {year === "all" && edition.year ? `${edition.year} · ` : ""}
                       #{edition.editionNumber} {edition.matchTitle ?? "BaVi"}
                     </p>
                     <p className="text-xs font-semibold text-muted-foreground">
@@ -137,6 +221,14 @@ export default function BaviPage() {
           </ul>
         )}
       </section>
+
+      <BaviStatsSheet
+        open={statsOpen}
+        onOpenChange={setStatsOpen}
+        year={year}
+        stats={statsQuery.data}
+        loading={statsQuery.isLoading}
+      />
     </AppShell>
   );
 }

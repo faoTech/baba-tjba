@@ -211,9 +211,6 @@ export function CreateMatchSheet({
             </div>
             <div className="flex flex-col gap-2">
               <Label className="text-xs font-bold">Goleiros</Label>
-              <p className="text-xs font-medium text-muted-foreground">
-                Escolha os goleiros desta partida. O time fica para a escalação.
-              </p>
               <GoalkeeperPicker
                 options={goalkeeperOptions}
                 value={goalkeeperIds}

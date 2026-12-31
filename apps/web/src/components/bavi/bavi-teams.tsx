@@ -45,13 +45,18 @@ export function baviClub(team?: string | null) {
 }
 
 const TEAM_LABELS: Record<string, string> = {
-  BLUE: "Azul",
-  YELLOW: "Amarelo",
+  BLUE: "Time Azul",
+  YELLOW: "Time Amarelo",
 };
 
 export function teamName(team: string | null | undefined, fallback = team ?? "") {
   if (!team) return fallback;
   return baviClub(team)?.name ?? TEAM_LABELS[team] ?? fallback;
+}
+
+export function teamTitle(team: string | null | undefined, fallback = team ?? "") {
+  const name = teamName(team, fallback);
+  return baviClub(team) ? `Time ${name}` : name;
 }
 
 export function isBaviMatchup(left?: string | null, right?: string | null) {
@@ -125,6 +130,11 @@ export function BaviMatchup({
 }) {
   return (
     <div className={cn("relative grid grid-cols-2 overflow-hidden rounded-2xl text-white shadow-lg", className)}>
+      {label && (
+        <p className="col-span-2 bg-baba-ink px-3 py-2 text-center text-md font-extrabold uppercase tracking-widest">
+          {label}
+        </p>
+      )}
       <MatchupSide side={left} compact={compact} />
       <MatchupSide side={right} compact={compact} right />
       <div
@@ -135,11 +145,7 @@ export function BaviMatchup({
       >
         {center}
       </div>
-      {label && (
-        <p className="col-span-2 bg-baba-ink px-3 py-2 text-center text-xs font-extrabold uppercase tracking-widest">
-          {label}
-        </p>
-      )}
+      
     </div>
   );
 }
