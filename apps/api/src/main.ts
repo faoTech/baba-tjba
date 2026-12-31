@@ -9,8 +9,16 @@ async function bootstrap() {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
 
+  const corsOrigin =
+    config.get<string>('CORS_ORIGIN') ||
+    (process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : 'http://localhost:3000');
+
   app.enableCors({
-    origin: config.get<string>('CORS_ORIGIN', 'http://localhost:3000'),
+    origin: corsOrigin.includes(',')
+      ? corsOrigin.split(',').map((origin) => origin.trim())
+      : corsOrigin,
     credentials: true,
   });
 

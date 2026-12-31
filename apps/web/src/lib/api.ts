@@ -1,10 +1,34 @@
 import type { Birthday } from "@baba-tjba/shared";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+function isLocalHostname(hostname: string): boolean {
+  return hostname === "localhost" || hostname === "127.0.0.1";
+}
+
+/** Em produção o browser usa /api no mesmo domínio; localhost só no dev. */
+export function getApiUrl(): string {
+  const configured = process.env.NEXT_PUBLIC_API_URL?.trim();
+  const configuredIsLocal =
+    !configured || /localhost|127\.0\.0\.1/.test(configured);
+
+  if (configured && !configuredIsLocal) {
+    return configured.replace(/\/$/, "");
+  }
+
+  if (typeof window !== "undefined" && !isLocalHostname(window.location.hostname)) {
+    return "/api";
+  }
+
+  if (process.env.VERCEL) {
+    return "/api";
+  }
+
+  return (configured || "http://localhost:3001/api").replace(/\/$/, "");
+}
 
 export function getApiOrigin(): string {
-  if (API_URL.startsWith("http://") || API_URL.startsWith("https://")) {
-    return new URL(API_URL).origin;
+  const apiUrl = getApiUrl();
+  if (apiUrl.startsWith("http://") || apiUrl.startsWith("https://")) {
+    return new URL(apiUrl).origin;
   }
   if (typeof window !== "undefined") {
     return window.location.origin;
@@ -253,7 +277,7 @@ async function request<T>(
   options: RequestInit & { token?: string; retried?: boolean } = {},
 ): Promise<T> {
   const { token, headers, retried, ...rest } = options;
-  const res = await fetch(`${API_URL}${path}`, {
+  const res = await fetch(`${getApiUrl()}${path}`, {
     ...rest,
     headers: {
       "Content-Type": "application/json",

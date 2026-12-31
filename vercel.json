@@ -4,6 +4,7 @@
     "api": {
       "root": "apps/api",
       "framework": "nestjs",
+      "entrypoint": "src/main.ts",
       "installCommand": "cd ../.. && npm ci",
       "buildCommand": "cd ../.. && npm run build:shared && npm run build -w @baba-tjba/api"
     },

@@ -2,6 +2,11 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   transpilePackages: ["@baba-tjba/shared"],
+  env: {
+    NEXT_PUBLIC_API_URL:
+      process.env.NEXT_PUBLIC_API_URL ||
+      (process.env.VERCEL ? "/api" : "http://localhost:3001/api"),
+  },
   redirects() {
     return [
       {

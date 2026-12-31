@@ -128,16 +128,20 @@ curl -s http://localhost:3001/api/auth/me -H "Authorization: Bearer TOKEN"
 
 O repositório sobe como um projeto Vercel com dois serviços: `web` (Next.js) e `api` (NestJS). O banco fica no Neon.
 
-No projeto da Vercel, defina:
+A integração Neon em Storage já injeta `DATABASE_URL` (pooled, com SSL). A API usa TypeORM com o driver `pg`; o guia de Next.js Server Actions e `@neondatabase/serverless` não se aplica.
+
+No projeto da Vercel, confirme:
 
 | Variável | Valor |
 |----------|--------|
 | `NEXT_PUBLIC_API_URL` | `/api` |
 | `DATABASE_URL` | URL pooled do Neon (`-pooler`, `sslmode=require`) |
-| `CORS_ORIGIN` | URL pública do app na Vercel |
-| `JWT_SECRET` / `JWT_REFRESH_SECRET` | segredos fortes |
+| `CORS_ORIGIN` | `https://baba-tjba.vercel.app` |
+| `JWT_SECRET` / `JWT_REFRESH_SECRET` | segredos fortes; sem eles a API não sobe |
 | `TYPEORM_SYNC` | `true` só no primeiro boot, depois `false` |
 | `SEED_ENABLED` | `true` só para criar a diretoria inicial |
+
+Depois de alterar `NEXT_PUBLIC_API_URL`, faça um redeploy: essa variável entra no bundle do Next.js.
 
 A API responde em `/api/*`. O Socket.io do bate usa `/api/socket.io`.
 

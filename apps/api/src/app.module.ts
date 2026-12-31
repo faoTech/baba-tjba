@@ -44,7 +44,10 @@ import { UsersModule } from './users/users.module';
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
-        const databaseUrl = config.get<string>('DATABASE_URL') ?? '';
+        const databaseUrl =
+          config.get<string>('DATABASE_URL') ??
+          config.get<string>('POSTGRES_URL') ??
+          '';
         const useSsl =
           config.get<string>('DATABASE_SSL') === 'true' ||
           /neon\.tech|sslmode=require/i.test(databaseUrl);
