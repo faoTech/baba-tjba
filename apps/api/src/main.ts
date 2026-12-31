@@ -1,11 +1,14 @@
-import { ValidationPipe } from '@nestjs/common';
+import { IncomingMessage, ServerResponse } from 'node:http';
+import { INestApplication, ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { APP_NAME } from '@baba-tjba/shared';
 import { AppModule } from './app.module';
 
-async function bootstrap() {
+let nestAppPromise: Promise<INestApplication> | undefined;
+
+async function createNestApp(): Promise<INestApplication> {
   const app = await NestFactory.create(AppModule);
   const config = app.get(ConfigService);
 
@@ -43,6 +46,21 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, swaggerConfig);
   SwaggerModule.setup('api/docs', app, document);
 
+  if (process.env.VERCEL) {
+    await app.init();
+  }
+
+  return app;
+}
+
+function getNestApp(): Promise<INestApplication> {
+  nestAppPromise ??= createNestApp();
+  return nestAppPromise;
+}
+
+async function bootstrapLocal(): Promise<void> {
+  const app = await getNestApp();
+  const config = app.get(ConfigService);
   const port = Number(config.get('API_PORT') ?? process.env.PORT ?? 3001);
   await app.listen(port);
   // eslint-disable-next-line no-console
@@ -51,4 +69,19 @@ async function bootstrap() {
   console.log(`Swagger: http://localhost:${port}/api/docs`);
 }
 
-void bootstrap();
+// A Vercel carrega este arquivo como função e exige um export.
+export default async function handler(
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
+  const app = await getNestApp();
+  const expressApp = app.getHttpAdapter().getInstance() as (
+    request: IncomingMessage,
+    response: ServerResponse,
+  ) => void;
+  expressApp(req, res);
+}
+
+if (!process.env.VERCEL) {
+  void bootstrapLocal();
+}

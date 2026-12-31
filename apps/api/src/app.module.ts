@@ -44,10 +44,7 @@ import { UsersModule } from './users/users.module';
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
-        const databaseUrl =
-          config.get<string>('DATABASE_URL') ??
-          config.get<string>('POSTGRES_URL') ??
-          '';
+        const databaseUrl = resolveDatabaseUrl(config);
         const useSsl =
           config.get<string>('DATABASE_SSL') === 'true' ||
           /neon\.tech|sslmode=require/i.test(databaseUrl);
@@ -107,3 +104,31 @@ import { UsersModule } from './users/users.module';
   controllers: [HealthController],
 })
 export class AppModule {}
+
+function isLocalDatabaseUrl(url: string): boolean {
+  return /localhost|127\.0\.0\.1/i.test(url);
+}
+
+function resolveDatabaseUrl(config: ConfigService): string {
+  const candidates = [
+    config.get<string>('DATABASE_URL'),
+    config.get<string>('POSTGRES_URL'),
+    config.get<string>('POSTGRES_PRISMA_URL'),
+    config.get<string>('DATABASE_URL_UNPOOLED'),
+    config.get<string>('POSTGRES_URL_NON_POOLING'),
+  ]
+    .map((value) => value?.trim() ?? '')
+    .filter((value) => value.length > 0);
+
+  if (process.env.VERCEL) {
+    const remote = candidates.find((value) => !isLocalDatabaseUrl(value));
+    if (!remote) {
+      throw new Error(
+        'DATABASE_URL do Neon ausente na Vercel. A API não usa Postgres local em produção.',
+      );
+    }
+    return remote;
+  }
+
+  return candidates[0] ?? '';
+}

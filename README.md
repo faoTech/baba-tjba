@@ -135,7 +135,7 @@ No projeto da Vercel, confirme:
 | Variável | Valor |
 |----------|--------|
 | `NEXT_PUBLIC_API_URL` | `/api` |
-| `DATABASE_URL` | URL pooled do Neon (`-pooler`, `sslmode=require`) |
+| `DATABASE_URL` | URL pooled do Neon (`-pooler`, `sslmode=require`). Não use `localhost` |
 | `CORS_ORIGIN` | `https://baba-tjba.vercel.app` |
 | `JWT_SECRET` / `JWT_REFRESH_SECRET` | segredos fortes; sem eles a API não sobe |
 | `TYPEORM_SYNC` | `true` só no primeiro boot, depois `false` |
