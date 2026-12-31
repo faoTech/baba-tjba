@@ -14,6 +14,9 @@ async function bootstrap() {
     credentials: true,
   });
 
+  // Prefixo público usado no rewrite da Vercel: /api/* → serviço api.
+  app.setGlobalPrefix('api');
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

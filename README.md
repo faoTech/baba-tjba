@@ -90,7 +90,7 @@ npm run dev
 | Financeiro | http://localhost:3000/financeiro |
 | Partidas | http://localhost:3000/partidas |
 | Marés | http://localhost:3000/mares |
-| API Health | http://localhost:3001/health |
+| API Health | http://localhost:3001/api/health |
 | Swagger | http://localhost:3001/api/docs |
 
 ### Seed DIRETORIA (dev)
@@ -116,13 +116,30 @@ npm run seed:profiles
 
 ```bash
 # Login
-curl -s -X POST http://localhost:3001/auth/login \
+curl -s -X POST http://localhost:3001/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"phone":"71999990000","password":"1234"}'
 
 # Me (substitua TOKEN)
-curl -s http://localhost:3001/auth/me -H "Authorization: Bearer TOKEN"
+curl -s http://localhost:3001/api/auth/me -H "Authorization: Bearer TOKEN"
 ```
+
+## Deploy (Vercel + Neon)
+
+O repositório sobe como um projeto Vercel com dois serviços: `web` (Next.js) e `api` (NestJS). O banco fica no Neon.
+
+No projeto da Vercel, defina:
+
+| Variável | Valor |
+|----------|--------|
+| `NEXT_PUBLIC_API_URL` | `/api` |
+| `DATABASE_URL` | URL pooled do Neon (`-pooler`, `sslmode=require`) |
+| `CORS_ORIGIN` | URL pública do app na Vercel |
+| `JWT_SECRET` / `JWT_REFRESH_SECRET` | segredos fortes |
+| `TYPEORM_SYNC` | `true` só no primeiro boot, depois `false` |
+| `SEED_ENABLED` | `true` só para criar a diretoria inicial |
+
+A API responde em `/api/*`. O Socket.io do bate usa `/api/socket.io`.
 
 ## Papéis
 

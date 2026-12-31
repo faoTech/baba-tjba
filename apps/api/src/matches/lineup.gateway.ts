@@ -21,6 +21,8 @@ type AuthedSocket = Socket & { data: { user?: User } };
 
 @WebSocketGateway({
   namespace: '/lineup',
+  // Mesmo prefixo público da API, para o rewrite /api/* alcançar o Socket.io.
+  path: '/api/socket.io',
   cors: {
     origin: true,
     credentials: true,

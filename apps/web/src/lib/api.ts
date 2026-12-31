@@ -1,6 +1,16 @@
 import type { Birthday } from "@baba-tjba/shared";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+
+export function getApiOrigin(): string {
+  if (API_URL.startsWith("http://") || API_URL.startsWith("https://")) {
+    return new URL(API_URL).origin;
+  }
+  if (typeof window !== "undefined") {
+    return window.location.origin;
+  }
+  return "http://localhost:3000";
+}
 
 export type InviteStatus = "pendente" | "primeiro acesso" | "ativo";
 

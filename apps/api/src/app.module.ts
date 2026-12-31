@@ -43,38 +43,52 @@ import { UsersModule } from './users/users.module';
     }),
     TypeOrmModule.forRootAsync({
       inject: [ConfigService],
-      useFactory: (config: ConfigService) => ({
-        type: 'postgres',
-        url: config.get<string>('DATABASE_URL'),
-        entities: [
-          User,
-          PlayerProfile,
-          UserAccountAction,
-          MembershipFee,
-          FinanceSettings,
-          GuestFee,
-          Season,
-          Match,
-          MatchGoalkeeper,
-          Guest,
-          Attendance,
-          MatchPlayer,
-          MatchEvent,
-          MatchMotmVote,
-          PlayerRating,
-          BaviEdition,
-          VotingSession,
-          AwardVote,
-          SeasonAward,
-          Announcement,
-          Notification,
-          TideMonthCache,
-        ],
-        autoLoadEntities: true,
-        synchronize: config.get<string>('TYPEORM_SYNC', 'false') === 'true',
-        // Horários independem do fuso da sessão do Postgres.
-        extra: { options: '-c timezone=UTC' },
-      }),
+      useFactory: (config: ConfigService) => {
+        const databaseUrl = config.get<string>('DATABASE_URL') ?? '';
+        const useSsl =
+          config.get<string>('DATABASE_SSL') === 'true' ||
+          /neon\.tech|sslmode=require/i.test(databaseUrl);
+
+        return {
+          type: 'postgres',
+          url: databaseUrl,
+          ssl: useSsl ? { rejectUnauthorized: false } : undefined,
+          entities: [
+            User,
+            PlayerProfile,
+            UserAccountAction,
+            MembershipFee,
+            FinanceSettings,
+            GuestFee,
+            Season,
+            Match,
+            MatchGoalkeeper,
+            Guest,
+            Attendance,
+            MatchPlayer,
+            MatchEvent,
+            MatchMotmVote,
+            PlayerRating,
+            BaviEdition,
+            VotingSession,
+            AwardVote,
+            SeasonAward,
+            Announcement,
+            Notification,
+            TideMonthCache,
+          ],
+          autoLoadEntities: true,
+          synchronize: config.get<string>('TYPEORM_SYNC', 'false') === 'true',
+          // Horários independem do fuso da sessão do Postgres.
+          extra: {
+            options: '-c timezone=UTC',
+            // Pool pequeno: Neon + Vercel Function reaproveitam poucas conexões.
+            max: Number(
+              config.get('PG_POOL_MAX') ?? (process.env.VERCEL ? 2 : 10),
+            ),
+          },
+        };
+      },
     }),
     UsersModule,
     AuthModule,

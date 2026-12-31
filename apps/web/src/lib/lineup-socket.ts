@@ -1,18 +1,19 @@
 "use client";
 
 import { io, Socket } from "socket.io-client";
-import { ensureAccessToken } from "@/lib/api";
-
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
+import { ensureAccessToken, getApiOrigin } from "@/lib/api";
 
 export function createLineupSocket(accessToken: string): Socket {
-  return io(`${API_URL}/lineup`, {
+  return io(`${getApiOrigin()}/lineup`, {
+    path: "/api/socket.io",
     auth: (cb) => {
       void ensureAccessToken().then((fresh) => {
         cb({ token: fresh ?? accessToken });
       });
     },
-    transports: ["websocket", "polling"],
+    // Vercel Functions exigem WebSocket direto; polling longo não atravessa instâncias.
+    transports: ["websocket"],
+    reconnection: true,
     autoConnect: true,
   });
 }
